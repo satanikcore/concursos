@@ -9,7 +9,7 @@ const seededTopics=[{"id": "furb-1", "subject": "Língua Portuguesa", "name": "C
 function replan(silent=false){let start=today();let pending=s.topics.filter(t=>!t.status).sort((a,b)=>b.priority-a.priority);let queue=[];let groups={};pending.forEach(t=>(groups[t.group||t.subject]??=[]).push(t));while(Object.values(groups).some(g=>g.length)){Object.values(groups).forEach(g=>{if(g.length)queue.push(g.shift())})}let out=s.plan.filter(p=>p.done),idx=0,remaining=queue[0]?.minutes||0;let rev=s.reviews.filter(r=>!r.done).sort((a,b)=>a.due.localeCompare(b.due));let assigned=new Set;for(let d=start;d<exam;d=add(d,1)){let free=Math.max(0,cap(d)-sum(s.sessions.filter(x=>x.date===d),'minutes'));if(s.studyBlocks?.[d]?.some(x=>!x.done)||s.days[d]?.fixedStudy){continue;}let reserve=Math.min(40,free);let studyLimit=d>='2027-01-18'?0:Math.max(0,free-reserve);for(let r of rev){if(r.due<=d&&!assigned.has(r.id)&&free>=15){out.push({id:uid(),date:d,topic:r.topic,minutes:15,review:r.id});assigned.add(r.id);free-=15}}free=Math.min(free,studyLimit);while(idx<queue.length&&free>=5){let m=Math.min(50,free,remaining);out.push({id:uid(),date:d,topic:queue[idx].id,minutes:m});free-=m;remaining-=m;if(remaining<=0){idx++;remaining=queue[idx]?.minutes||0}}}s.plan=out;s.unplanned=queue.length-idx;update();if(!silent)alert(idx<queue.length||assigned.size<rev.length?'Plano atualizado. Não couberam '+(queue.length-idx)+' conteúdos e '+(rev.length-assigned.size)+' revisões antes da prova (inclui revisões posteriores à prova).':'Plano atualizado dentro dos limites definidos.')}function cycleRefs(id){let t=topic(id);if(!t?.refs)return '<small>Referências ainda não cadastradas.</small>';let name=t.group==='Legislação'?'Legislação':t.group==='Básicos'?'Básicos':'Específicos';let m=t.refs.match(/Teoria: (.*?) · Resumo: (.*?) · Questões médias: (.*?) \(gabarito a partir de (.*?)\)/);if(!m)return '<small>'+esc(t.refs)+'</small>';return '<p><strong>PDF '+esc(name)+' — Resumo:</strong> páginas '+esc(m[2])+'<br><strong>PDF '+esc(name)+' — Questões:</strong> páginas '+esc(m[3])+' (comece pelas primeiras questões completas; meta de até 10 por bloco)<br><strong>Gabarito:</strong> a partir da página '+esc(m[4])+'<br><small>Teoria, se necessário: páginas '+esc(m[1])+'</small></p>'}
 function subjectClass(subject){let v=String(subject||'').toLowerCase();return v.includes('legisla')?'sub-leg':v.includes('portugu')?'sub-port':v.includes('lógico')||v.includes('matem')?'sub-log':v.includes('direito')?'sub-dir':v.includes('financeira')||v.includes('orçament')?'sub-fin':v.includes('informática')?'sub-inf':'sub-adm'}function subjectChip(subject){return '<span class="subject-chip '+subjectClass(subject)+'">'+esc(subject||'Conhecimentos Específicos')+'</span>'}function subjectLegend(){return '<div class="subject-legend">'+['Legislação Municipal','Língua Portuguesa','Raciocínio Lógico','Direito Administrativo','Administração Financeira e Orçamentária','Informática','Demais específicos'].map(subjectChip).join('')+'</div>'}
 function planList(d){if(s.days[d]?.fixedStudy)return '<p class="muted">Confira os blocos direcionados abaixo. Capacidade: '+cap(d)+' min.</p>';return s.plan.filter(p=>p.date===d&&!p.done).map(p=>`<div class="item line between subject-item ${subjectClass(topic(p.topic)?.subject)}"><div>${subjectChip(topic(p.topic)?.subject)}<span class="tag">${p.review?'Revisão':'Estudo'} · ${p.minutes} min</span> ${esc(topic(p.topic)?.name||'')}<br><small>${esc(topic(p.topic)?.group||'')} · ${p.review?'Recuperação ativa sem consulta':'Questões com resumo ao lado'}</small>${cycleRefs(p.topic)}</div><div class="line">${quizButton(p,d)}<button onclick="completePlan('${p.id}')">Registrar</button></div></div>`).join('')||empty('Nenhum bloco planejado. Adicione conteúdos e gere seu ciclo.')}function completePlan(id){let p=s.plan.find(x=>x.id===id);if(!p||p.done)return;p.done=true;s.sessions.push({id:uid(),topic:p.topic,date:today(),minutes:p.minutes,total:0,correct:0});if(p.review){let r=s.reviews.find(x=>x.id===p.review);if(r)r.done=today()}else if(!s.plan.some(x=>x.topic===p.topic&&!x.review&&!x.done))mark(p.topic,Math.max(1,topic(p.topic)?.status||0));update()}
-function render(){ $('nav').innerHTML=pages.map(p=>`<button class="${page===p?'active':''}" onclick="go('${p}')">${p}</button>`).join('');$('mobile').innerHTML=['Início','Ciclos','Questões','Flashcards'].map(p=>`<button onclick="go('${p}')">${p==='Ciclos'?'Estudar':p}</button>`).join('')+`<select aria-label="Mais páginas" onchange="go(this.value)" style="width:65px;font-size:11px"><option>Mais</option>${pages.map(p=>`<option>${p}</option>`).join('')}</select>`;let h='',seen=s.topics.filter(t=>t.status>0).length,tot=sum(s.sessions,'total'),correct=sum(s.sessions,'correct');switch(page){case 'Simulados':h=studyPanel();break;case 'Início':h=heading('Seu próximo passo.','Assistente Administrativo · Câmara Municipal de São Francisco do Sul · FURB')+`<div class="card line between"><div><div class="eyebrow">Prova · ${s.confirmed?'confirmada por você':'data informada por você'}</div><h2>24 de janeiro de 2027</h2></div><div class="metric">${Math.max(0,Math.round((new Date(exam+'T12:00:00')-new Date(today()+'T12:00:00'))/86400000))} dias</div></div><div class="grid"><div class="card">Conteúdo visto<div class="metric">${pct(seen,s.topics.length)}</div><progress value="${seen}" max="${s.topics.length||1}"></progress></div><div class="card">Horas registradas<div class="metric">${(sum(s.sessions,'minutes')/60).toFixed(1)} h</div></div><div class="card">Acertos<div class="metric">${pct(correct,tot)}</div><small>${tot} questões registradas</small></div></div><div class="card"><h2>Plano de hoje</h2><button class="primary" onclick="go('Questões')">Resolver questões</button> <button class="primary" onclick="openMini01()">Minissimulado 01 (20 questões)</button>${subjectLegend()}${planList(today())}<p class="muted">Reserve até 40 minutos para revisões e correção de erros. De 18 a 23/01, priorize revisões e questões mistas.</p><button class="primary" onclick="go('Ciclos')">Iniciar sessão de estudos</button> <button onclick="replan()">Replanejar</button></div><div class="card"><h2>Revisões de hoje e atrasadas</h2>${reviewList(s.reviews.filter(r=>!r.done&&r.due<=today()))}</div>`;break;
+function render(){ $('nav').innerHTML=pages.map(p=>`<button class="${page===p?'active':''}" onclick="go('${p}')">${p}</button>`).join('');$('mobile').innerHTML=['Início','Ciclos','Questões','Flashcards'].map(p=>`<button onclick="go('${p}')">${p==='Ciclos'?'Estudar':p}</button>`).join('')+`<select aria-label="Mais páginas" onchange="go(this.value)" style="width:65px;font-size:11px"><option>Mais</option>${pages.map(p=>`<option>${p}</option>`).join('')}</select>`;let h='',seen=s.topics.filter(t=>t.status>0).length,tot=sum(s.sessions,'total'),correct=sum(s.sessions,'correct');switch(page){case 'Simulados':h=studyPanel();break;case 'Início':h=heading('Seu próximo passo.','Assistente Administrativo · Câmara Municipal de São Francisco do Sul · FURB')+`<div class="card line between"><div><div class="eyebrow">Prova · ${s.confirmed?'confirmada por você':'data informada por você'}</div><h2>24 de janeiro de 2027</h2></div><div class="metric">${Math.max(0,Math.round((new Date(exam+'T12:00:00')-new Date(today()+'T12:00:00'))/86400000))} dias</div></div><div class="grid"><div class="card">Conteúdo visto<div class="metric">${pct(seen,s.topics.length)}</div><progress value="${seen}" max="${s.topics.length||1}"></progress></div><div class="card">Horas registradas<div class="metric">${(sum(s.sessions,'minutes')/60).toFixed(1)} h</div></div><div class="card">Acertos<div class="metric">${pct(correct,tot)}</div><small>${tot} questões registradas</small></div></div><div class="card"><h2>Plano de hoje</h2><button class="primary" onclick="go('Questões')">Resolver questões</button> <button class="primary" onclick="openNextMini()">${miniTitle(nextMini())} (20 questões)</button>${subjectLegend()}${planList(today())}<p class="muted">Reserve até 40 minutos para revisões e correção de erros. De 18 a 23/01, priorize revisões e questões mistas.</p><button class="primary" onclick="go('Ciclos')">Iniciar sessão de estudos</button> <button onclick="replan()">Replanejar</button></div><div class="card"><h2>Revisões de hoje e atrasadas</h2>${reviewList(s.reviews.filter(r=>!r.done&&r.due<=today()))}</div>`;break;
 case 'Edital':h=heading('Edital verticalizado','Conteúdos extraídos dos sumários das apostilas. A conferir com o edital oficial.')+`<div class="card"><form onsubmit="newTopic(event)"><div class="line"><input id="sub" required placeholder="Matéria"><input id="name" required placeholder="Conteúdo"><input id="mins" type="number" min="5" max="600" value="50" required style="width:90px"><select id="prio"><option value="2">Prioridade média</option><option value="3">Alta</option><option value="1">Baixa</option></select><button class="primary">Adicionar</button></div></form><small>Tempo estimado em minutos.</small></div><div class="card"><h2>Importar vários tópicos</h2><textarea id="bulk" placeholder="Português | Interpretação de textos | 50 | 3"></textarea><small>Uma linha por tópico: matéria | assunto | minutos | prioridade (1 a 3).</small><br><button onclick="bulkAdd()">Importar tópicos</button></div><div class="card">${s.topics.map(t=>`<div class="item line between"><div><small>${esc(t.subject)} · ${t.minutes} min · prioridade ${t.priority}</small><br>${esc(t.name)}<br><small>${esc(t.group||"")} · ${esc(t.refs||"")} · meta: ${t.target||10} questões</small></div><select onchange="mark('${t.id}',this.value)">${['Pendente','Estudado','Revisado','Dominado'].map((v,i)=>`<option value="${i}" ${t.status===i?'selected':''}>${v}</option>`).join('')}</select><button onclick="removeTopic('${t.id}')">Excluir</button></div>`).join('')||empty()}</div>`;break;
 case 'Materiais':h=heading('Biblioteca de materiais','Organize suas fontes e transforme conteúdos em um plano personalizado.')+`<div class="card"><h2>Adicionar material</h2><input type="file" id="matfile" multiple accept=".pdf,.txt,.md,.csv,.docx,.png,.jpg,.jpeg"><label>Ou cole o texto do material</label><input id="matname" placeholder="Título do material"><textarea id="mattext" placeholder="Cole o conteúdo aqui"></textarea><button class="primary" onclick="materialAdd()">Salvar materiais</button></div><div class="card"><h2>Análise personalizada</h2><p>Este aplicativo funciona localmente, sem IA conectada. Envie os PDFs originais nesta conversa do ChatGPT para análise. Depois importe os tópicos produzidos na aba Edital.</p><button onclick="analysisExport()">Baixar solicitação de análise com textos cadastrados</button></div><div class="card"><h2>Meus materiais</h2>${s.materials.map(m=>`<div class="item line between"><div>${esc(m.name)}<br><small>${esc(m.kind)} · ${m.reference?'Referência cadastrada; PDF não incorporado':m.text?m.text.length+' caracteres':'arquivo armazenado'}</small></div>${m.reference?'':`<button onclick="getMaterial('${m.id}')">Abrir / baixar</button>`}<button onclick="s.materials=s.materials.filter(x=>x.id!=='${m.id}');update()">Excluir</button></div>`).join('')||empty()}</div>`;break;
 case 'Ciclos':h=heading('Ciclos de estudo','Alterne matérias, respeite sua capacidade e registre o que realmente fez.')+`<div class="card"><div class="line between"><h2>Planejamento</h2><button class="primary" onclick="replan()">Gerar / replanejar ciclo</button></div>${planList(today())}<p class="muted">${s.plan.filter(p=>!p.done).length} blocos futuros ou pendentes. Veja as datas no calendário. Reserva diária de até 40 min para revisões; 18–23/01 reservados para revisão final. ${s.unplanned||0} tópicos não couberam no plano.</p></div><div class="card"><h2>Sessão de estudo</h2><select id="timerTopic">${opts()}</select><div class="timer" id="clock">00:00:00</div><button onclick="startTimer()">Iniciar</button> <button onclick="stopTimer()">Encerrar e registrar</button></div><div class="card"><h2>Registro manual</h2><form onsubmit="logSession(event)"><label>Conteúdo</label><select id="logtopic" required>${opts()}</select><div class="line"><label>Minutos <input id="logmin" type="number" min="0" value="50" required></label><label>Questões <input id="logtotal" type="number" min="0" value="0" required></label><label>Acertos <input id="logcorrect" type="number" min="0" value="0" required></label></div><button class="primary">Registrar</button></form></div>`;break;
@@ -393,18 +393,344 @@ const mini01=[
     "source": "Minissimulado 01 · questões autorais"
   }
 ];
-quizBank.push(...mini01);
-function openMini01(){page='Questões';quizSet('mini01')}
+const mini02=[
+  {
+    "id": "mini02-01",
+    "topic": "furb-3",
+    "n": 1,
+    "stem": "Um comunicado da Câmara informa, em três frases objetivas, que o atendimento ocorrerá em outro prédio durante uma reforma. Qual análise distingue corretamente gênero e tipo textual?",
+    "options": [
+      "Comunicado é o tipo; exposição é o gênero.",
+      "Comunicado é o gênero; a exposição predomina nesse texto.",
+      "Comunicado é o gênero; todo comunicado é narrativo.",
+      "Comunicado é o tipo; a extensão caracteriza o gênero.",
+      "Comunicado é o tipo; a data determina a tipologia."
+    ],
+    "key": "B",
+    "explanation": "Comunicado é um gênero definido pela finalidade social; exposição é a forma predominante de organizar as informações no exemplo.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-02",
+    "topic": "furb-5",
+    "n": 2,
+    "stem": "Em qual frase há metonímia, e não metáfora, comparação ou hipérbole?",
+    "options": [
+      "A pauta era uma muralha.",
+      "A sala ficou fria como gelo.",
+      "Esperei uma eternidade no balcão.",
+      "A Câmara leu Machado de Assis em um projeto de leitura.",
+      "O silêncio abraçou o corredor."
+    ],
+    "key": "D",
+    "explanation": "Ler Machado de Assis significa ler sua obra. A relação autor–obra caracteriza metonímia.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-03",
+    "topic": "furb-6",
+    "n": 3,
+    "stem": "Leia: «A servidora abriu o processo no sistema. Depois, enviou-o ao setor responsável.» Como o segundo período retoma os elementos do primeiro?",
+    "options": [
+      "O pronome retoma o processo e o sujeito omitido retoma a servidora.",
+      "O pronome retoma a servidora e o sujeito omitido retoma o processo.",
+      "O pronome retoma o sistema e o sujeito omitido retoma o setor.",
+      "O pronome antecipa o setor e o sujeito é indeterminado.",
+      "O pronome não tem referente e a oração não tem sujeito."
+    ],
+    "key": "A",
+    "explanation": "O pronome objeto «o» recupera «o processo»; a flexão de «enviou» e o contexto permitem recuperar o sujeito elíptico «a servidora».",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-04",
+    "topic": "furb-8",
+    "n": 4,
+    "stem": "Na frase «Senhora Diretora, o pedido, após a conferência dos anexos, seguirá à comissão», para que servem as vírgulas?",
+    "options": [
+      "A primeira separa sujeito e verbo; as demais isolam um vocativo.",
+      "A primeira marca uma elipse; as demais isolam um aposto.",
+      "A primeira separa duas orações coordenadas; as demais indicam enumeração.",
+      "Todas isolam termos com função de sujeito.",
+      "A primeira isola o vocativo; as outras duas delimitam um adjunto adverbial intercalado."
+    ],
+    "key": "E",
+    "explanation": "«Senhora Diretora» é chamamento. A expressão de tempo «após a conferência dos anexos» está intercalada entre sujeito e verbo.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-05",
+    "topic": "furb-27",
+    "n": 5,
+    "stem": "Seis digitadores, com a mesma produtividade individual, concluem um lote em oito horas. Para terminar o mesmo lote em seis horas, quantos digitadores ao todo serão necessários, nas mesmas condições?",
+    "options": [
+      "4",
+      "6",
+      "8",
+      "10",
+      "12"
+    ],
+    "key": "C",
+    "explanation": "Para trabalho fixo, a quantidade de trabalhadores e o tempo são inversamente proporcionais: 6 × 8 = 48 horas-pessoa; 48 ÷ 6 = 8.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-06",
+    "topic": "furb-28",
+    "n": 6,
+    "stem": "O estoque de um item caiu de 250 para 200 unidades e, no mês seguinte, voltou a 250. Quais foram, respectivamente, a redução e o aumento percentuais?",
+    "options": [
+      "20% e 25%",
+      "20% e 20%",
+      "25% e 20%",
+      "25% e 25%",
+      "50% e 50%"
+    ],
+    "key": "A",
+    "explanation": "A diferença é 50 nos dois casos, mas a base muda: 50/250 = 20% e 50/200 = 25%.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-07",
+    "topic": "furb-71",
+    "n": 7,
+    "stem": "A Lei Orgânica de São Francisco do Sul orienta a representação partidária nas comissões da Câmara. Qual é o critério?",
+    "options": [
+      "Exatamente um integrante por partido, independentemente do número de cadeiras.",
+      "Exclusividade das duas maiores bancadas.",
+      "Proporcionalidade partidária, tanto quanto possível.",
+      "Sorteio entre os vereadores, sem considerar bancadas.",
+      "Escolha exclusiva do prefeito."
+    ],
+    "key": "C",
+    "explanation": "Segundo o art. 26, § 1º, cada comissão deve refletir, tanto quanto possível, a proporção dos partidos ou blocos parlamentares da Câmara.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-08",
+    "topic": "furb-72",
+    "n": 8,
+    "stem": "Um servidor em estágio probatório pede licença para resolver assuntos particulares e oferece abrir mão da remuneração. Segundo o art. 93 do Estatuto de São Francisco do Sul, qual é a resposta correta?",
+    "options": [
+      "A licença é obrigatória se não houver remuneração.",
+      "A licença só pode ser recusada se ultrapassar seis meses.",
+      "O pedido dispensa análise administrativa quando há interesse particular.",
+      "A licença pode ser concedida antes da estabilidade por acordo da chefia.",
+      "A licença não pode ser concedida antes do fim do estágio probatório."
+    ],
+    "key": "E",
+    "explanation": "A licença para assuntos particulares é discricionária, sem remuneração e voltada a servidor estável. O § 3º impede sua concessão antes do fim do estágio probatório.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-09",
+    "topic": "furb-73",
+    "n": 9,
+    "stem": "A Câmara tenta compor uma comissão permanente e não consegue fazê-lo de outra forma. O que o Regimento Interno dispõe sobre a participação do Vice-Presidente e do Secretário?",
+    "options": [
+      "É proibida mesmo nessa situação.",
+      "Admite a participação nessa hipótese excepcional.",
+      "É obrigatória na composição de toda comissão.",
+      "Depende exclusivamente de autorização do Prefeito.",
+      "Só é permitida durante recesso legislativo."
+    ],
+    "key": "B",
+    "explanation": "O art. 58, § 3º, trata a participação do Vice-Presidente e do Secretário como excepcional: só cabe se não houver outra forma de compor a comissão.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-10",
+    "topic": "furb-74",
+    "n": 10,
+    "stem": "Segundo o art. 1º da Lei Municipal nº 2.665/2023, onde estão previstos os cargos efetivos e os cargos em comissão do Poder Legislativo?",
+    "options": [
+      "Efetivos no Anexo II e em comissão no Anexo I.",
+      "Ambos no Anexo I, sem distinção.",
+      "Efetivos no Anexo I e em comissão no Anexo II.",
+      "Efetivos no Regimento Interno e em comissão no Anexo I.",
+      "Efetivos em decreto do Prefeito e em comissão no Anexo II."
+    ],
+    "key": "C",
+    "explanation": "O art. 1º prevê os cargos efetivos do quadro permanente no Anexo I e os cargos em comissão no Anexo II.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-11",
+    "topic": "furb-36",
+    "n": 11,
+    "stem": "A prefeitura cria uma coordenadoria dentro de uma secretaria, sem lhe dar personalidade jurídica, para dividir tarefas já exercidas pelo mesmo Município. O que ocorreu?",
+    "options": [
+      "Delegação de serviço público a particular.",
+      "Descentralização por criação de autarquia.",
+      "Constituição de fundação pública.",
+      "Desconcentração dentro da administração direta.",
+      "Privatização de atividade administrativa."
+    ],
+    "key": "D",
+    "explanation": "A divisão interna de tarefas é desconcentração. A coordenadoria segue na mesma pessoa jurídica, diferentemente de uma autarquia.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-12",
+    "topic": "furb-38",
+    "n": 12,
+    "stem": "A autoridade cancela uma autorização alegando que o prazo expirou. O processo comprova que o prazo ainda estava vigente. Qual requisito do ato é diretamente afetado pelo erro sobre esse fato?",
+    "options": [
+      "Motivo.",
+      "Competência.",
+      "Forma.",
+      "Finalidade.",
+      "Objeto."
+    ],
+    "key": "A",
+    "explanation": "O fato invocado é o motivo do ato. O erro sobre o fato não deve ser confundido com a motivação, que é a exposição das razões.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-13",
+    "topic": "furb-39",
+    "n": 13,
+    "stem": "Em um parecer, uma autora de Direito Administrativo é citada para explicar a diferença entre descentralização e desconcentração. Como se classifica a fonte usada nesse trecho?",
+    "options": [
+      "Lei em sentido formal.",
+      "Costume administrativo por repetição de conduta.",
+      "Jurisprudência, por consolidar decisões.",
+      "Ato regulamentar, por detalhar procedimento.",
+      "Doutrina, por interpretar e sistematizar o Direito."
+    ],
+    "key": "E",
+    "explanation": "Textos de estudiosos formam a doutrina. Eles ajudam a interpretar o Direito, mas não equivalem a lei nem a decisões judiciais.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-14",
+    "topic": "furb-40",
+    "n": 14,
+    "stem": "A instrução de uma contratação demonstra que a competição é inviável. Qual instituto corresponde a esse fundamento no art. 74 da Lei nº 14.133/2021?",
+    "options": [
+      "Dispensa por pequeno valor.",
+      "Inexigibilidade de licitação.",
+      "Pregão obrigatório.",
+      "Adesão automática a ata.",
+      "Credenciamento obrigatório, em qualquer caso."
+    ],
+    "key": "B",
+    "explanation": "A inviabilidade de competição é o fundamento da inexigibilidade. A dispensa depende de hipóteses legais próprias, tratadas no art. 75.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-15",
+    "topic": "furb-42",
+    "n": 15,
+    "stem": "Qual reescrita dá um pedido diretamente e deixa claro o prazo, sem perder a informação essencial?",
+    "options": [
+      "Venho, por intermédio desta, tecer considerações sobre a eventual remessa.",
+      "Talvez não fosse inconveniente que alguém enviasse isso logo.",
+      "O envio da documentação será, oportunamente, objeto de cogitação.",
+      "Solicito o envio da relação de processos até 18 de dezembro.",
+      "Pedimos que procedam de modo a fazê-lo com a devida atenção."
+    ],
+    "key": "D",
+    "explanation": "A frase explicita ação, objeto e prazo. Isso favorece clareza e precisão sem acrescentar fórmulas vazias.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-16",
+    "topic": "furb-43",
+    "n": 16,
+    "stem": "Segundo o Manual de Redação da Presidência da República, qual fecho se usa em ofício dirigido a autoridade hierarquicamente superior à do remetente?",
+    "options": [
+      "Cordialmente,",
+      "Atenciosamente,",
+      "Respeitosamente,",
+      "Com elevada estima,",
+      "Sem mais para o momento,"
+    ],
+    "key": "C",
+    "explanation": "O fecho padronizado para autoridade de hierarquia superior é «Respeitosamente». Para mesma hierarquia ou inferior, usa-se «Atenciosamente».",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-17",
+    "topic": "furb-44",
+    "n": 17,
+    "stem": "Um protocolo precisa comprovar que um expediente eletrônico foi remetido e recebido pelo setor competente. Qual procedimento oferece a melhor trilha de controle?",
+    "options": [
+      "Registrar encaminhamento, destino, data e ciência ou confirmação no sistema.",
+      "Salvar uma cópia sem vínculo com o processo no computador do remetente.",
+      "Trocar a data de criação pela data da última edição.",
+      "Apagar a etapa de envio assim que o documento for lido.",
+      "Usar apenas a memória do servidor responsável."
+    ],
+    "key": "A",
+    "explanation": "O registro vinculado ao expediente documenta a tramitação e permite rastrear destino, data e confirmação.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-18",
+    "topic": "furb-45",
+    "n": 18,
+    "stem": "Um fornecedor pede acesso antecipado a informações de uma compra que ainda não são públicas. Qual conduta preserva impessoalidade e tratamento isonômico?",
+    "options": [
+      "Fornecer os dados, desde que ele prometa não compartilhá-los.",
+      "Pedir que procure outro servidor informalmente.",
+      "Fornecer os dados a todos os fornecedores conhecidos, sem registro.",
+      "Compartilhar apenas verbalmente para não gerar documento.",
+      "Não conceder privilégio e encaminhar o pedido pelo canal oficial, conforme as regras de acesso."
+    ],
+    "key": "E",
+    "explanation": "O canal oficial permite aplicar as regras de acesso de modo uniforme e rastreável, sem antecipar informações em benefício de um interessado.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-19",
+    "topic": "furb-46",
+    "n": 19,
+    "stem": "Dois setores discordam sobre quem verifica a documentação recebida. Qual resposta exemplifica comunicação assertiva?",
+    "options": [
+      "Aceitar a tarefa em silêncio e reclamar depois.",
+      "Explicar a divergência sem acusação e combinar por escrito quem verifica o quê e até quando.",
+      "Exigir que o outro setor assuma tudo, sem ouvir sua versão.",
+      "Evitar definir responsáveis para não criar conflito.",
+      "Encaminhar críticas pessoais para toda a equipe."
+    ],
+    "key": "B",
+    "explanation": "Assertividade combina clareza, respeito e encaminhamento concreto. Aqui se explicita o problema e se acordam responsabilidade e prazo.",
+    "source": "Treino autoral · Minissimulado 02"
+  },
+  {
+    "id": "mini02-20",
+    "topic": "furb-47",
+    "n": 20,
+    "stem": "Um gestor propõe deixar fora do orçamento uma receita prevista e uma despesa fixada de um órgão sujeito ao orçamento fiscal, apenas para que a peça fique mais curta. Qual princípio é diretamente contrariado?",
+    "options": [
+      "Anualidade.",
+      "Exclusividade.",
+      "Universalidade.",
+      "Equilíbrio.",
+      "Unidade de tesouraria."
+    ],
+    "key": "C",
+    "explanation": "A universalidade exige a inclusão das receitas e despesas abrangidas no orçamento. A Lei nº 4.320/1964 trata do princípio nos arts. 2º a 4º.",
+    "source": "Treino autoral · Minissimulado 02"
+  }
+];
+const miniSets={mini01,mini02};
+const isMini=v=>Object.hasOwn(miniSets,v);
+const miniTitle=v=>'Minissimulado '+v.slice(4);
+quizBank.push(...mini01,...mini02);
+function nextMini(){const ids=Object.keys(miniSets),attempts=s.quizAttempts||[],seen=new Set(attempts.map(x=>x.id)),pending=ids.filter(id=>miniSets[id].some(q=>!seen.has(q.id)));for(let i=attempts.length-1;i>=0;i--){const id=pending.find(set=>miniSets[set].some(q=>q.id===attempts[i].id));if(id)return id;}return pending[0]||ids[ids.length-1];}
+function openNextMini(){page='Questões';quizSet(nextMini())}
 let quizTopic='dia',quizChoice='',quizGuess=false,quizCurrent=null,quizFeedback=null;
 function quizDailyBlocks(d=today()){let blocks=(s.studyBlocks?.[d]||[]).filter(x=>!x.done&&Array.isArray(x.questionIds)&&x.questionIds.length);let plan=(s.days[d]?.fixedStudy?[]:s.plan.filter(x=>x.date===d&&!x.done&&!x.review&&Array.isArray(x.questionIds)&&x.questionIds.length));return [...blocks,...plan]}
-function quizScope(){if(quizTopic==='mini01')return mini01;let blocks=quizDailyBlocks();let ids=new Set((quizTopic==='dia'?blocks:blocks.filter(x=>'bloco:'+x.id===quizTopic)).flatMap(x=>x.questionIds));return quizBank.filter(q=>ids.has(q.id)).sort((a,b)=>{let order=[...ids];return order.indexOf(a.id)-order.indexOf(b.id)})}
+function quizScope(){if(isMini(quizTopic))return miniSets[quizTopic];let blocks=quizDailyBlocks();let ids=new Set((quizTopic==='dia'?blocks:blocks.filter(x=>'bloco:'+x.id===quizTopic)).flatMap(x=>x.questionIds));return quizBank.filter(q=>ids.has(q.id)).sort((a,b)=>{let order=[...ids];return order.indexOf(a.id)-order.indexOf(b.id)})}
 function quizButton(b,d){if(d!==today()||b.done)return '';let ids=b.questionIds||[],count=quizBank.filter(q=>ids.includes(q.id)).length;if(!ids.length)return '';if(count!==ids.length)return '<small>Lista incompleta: consulte o PDF indicado.</small>';return '<button class="primary" onclick="openBlockQuiz(\''+b.id+'\')">Resolver '+count+' questões</button>'}
 function openBlockQuiz(id){if(!quizDailyBlocks().some(x=>x.id===id))return;page='Questões';quizSet('bloco:'+id)}
 function quizSet(v){quizTopic=v;quizChoice='';quizCurrent=null;quizFeedback=null;quizGuess=false;render()}
 function quizSelect(v){quizChoice=v;render()}
 function quizNext(){quizCurrent=null;quizChoice='';quizFeedback=null;quizGuess=false;render()}
 function quizSubmit(){let q=quizBank.find(x=>x.id===quizCurrent);if(!q||!quizChoice||quizFeedback)return;let ok=q.key===quizChoice;s.quizAttempts??=[];s.quizAttempts.push({id:q.id,date:today(),choice:quizChoice,ok,guess:quizGuess});s.sessions.push({id:uid(),topic:q.topic,date:today(),minutes:0,total:1,correct:ok?1:0});if(!ok||quizGuess){let old=s.cards.find(c=>c.quizId===q.id);if(old){old.due=today();old.stage=-1;delete old.retryOrder;}else{s.cards.push({quizId:q.id,front:q.stem,back:q.options[q.key.charCodeAt(0)-65]+' — '+q.explanation,subject:topic(q.topic)?.subject||'Sem matéria',stage:-1,due:today(),history:[]});}}quizFeedback={ok,guess:quizGuess};update()}
-function quizPanel(){let scope=quizScope(),attempts=s.quizAttempts||[],latest=new Map(attempts.filter(x=>quizTopic==='mini01'||x.date===today()).map(x=>[x.id,x])),done=scope.filter(x=>latest.has(x.id)),q=scope.find(x=>x.id===quizCurrent);if(!q){q=scope.find(x=>!latest.has(x.id));quizCurrent=q?.id||null}let options=[['dia','Todas as questões do ciclo de hoje'],['mini01','Minissimulado 01 · 20 questões'],...quizDailyBlocks().map(b=>['bloco:'+b.id,(b.label||topic(b.topic)?.name||'Bloco')+' · '+b.questionIds.map(id=>quizBank.find(q=>q.id===id)?.n).filter(n=>n!==undefined).join(', ')])];let h=heading(quizTopic==='mini01'?'Minissimulado 01':'Questões interativas','Correção imediata · flashcards dos erros e chutes')+'<div class="card"><label>Lista <select onchange="quizSet(this.value)">'+options.map(([v,n])=>'<option value="'+esc(v)+'" '+(v===quizTopic?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label><p>'+done.length+' / '+scope.length+' respondidas · '+done.filter(x=>latest.get(x.id).ok).length+' acertos</p><progress value="'+done.length+'" max="'+(scope.length||1)+'"></progress></div>';if(quizTopic==='mini01'){const low=new Set(['furb-6','furb-13','furb-17','furb-16','furb-30','furb-28','furb-72']);const points=done.filter(x=>latest.get(x.id).ok).reduce((n,x)=>n+(low.has(x.topic)?15:25),0);h+='<div class="card"><strong>Pontuação ponderada do treino:</strong> '+(points/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' / 4,00</div>';}if(!q)return h+'<div class="card"><h2>'+(scope.length?'Lista concluída!':'Nenhuma questão cadastrada para os tópicos de hoje.')+'</h2><p>'+(quizTopic==='mini01'?'Treino 01 concluído. Veja os erros e chutes em Flashcards.':'A lista do dia só inclui questões explicitamente vinculadas aos blocos. Se faltar um lote, consulte a referência do ciclo.')+'</p><button onclick="go(\'Ciclos\')">Voltar ao ciclo</button></div>';h+='<div class="card">'+subjectChip(topic(q.topic)?.subject)+'<small> · Questão '+q.n+' · '+esc(q.source)+'</small><h2 style="margin-top:15px;font-size:19px;letter-spacing:0">'+esc(q.stem)+'</h2>'+q.options.map((o,i)=>{let l=String.fromCharCode(65+i),color=quizFeedback?(l===q.key?'#70d6b5':l===quizChoice?'#ff929e':'#39445c'):l===quizChoice?'#a5b4fc':'#39445c';return '<button '+(quizFeedback?'disabled':'onclick="quizSelect(\''+l+'\')"')+' style="display:block;width:100%;text-align:left;margin:8px 0;padding:14px;border:2px solid '+color+';opacity:1">'+l+' · '+esc(o)+'</button>'}).join('');if(quizFeedback)h+='<div class="item"><strong style="color:'+(quizFeedback.ok?'#70d6b5':'#ff929e')+'">'+(quizFeedback.ok?'Acertou!':'Errou. Gabarito: '+q.key)+'</strong><p>'+esc(q.explanation)+'</p>'+(!quizFeedback.ok||quizFeedback.guess?'<p>Flashcard incluído na revisão.</p>':'')+'<button class="primary" onclick="quizNext()">Próxima questão</button></div>';else h+='<label><input type="checkbox" '+(quizGuess?'checked':'')+' onchange="quizGuess=this.checked"> Chutei / consultei o resumo</label><button class="primary" '+(!quizChoice?'disabled':'')+' onclick="quizSubmit()">Confirmar resposta</button>';return h+'</div>'}
+function quizPanel(){let mini=isMini(quizTopic),scope=quizScope(),attempts=s.quizAttempts||[],latest=new Map(attempts.filter(x=>mini||x.date===today()).map(x=>[x.id,x])),done=scope.filter(x=>latest.has(x.id)),q=scope.find(x=>x.id===quizCurrent);if(!q){q=scope.find(x=>!latest.has(x.id));quizCurrent=q?.id||null}let options=[['dia','Todas as questões do ciclo de hoje'],...Object.keys(miniSets).map(id=>[id,miniTitle(id)+' · '+miniSets[id].length+' questões']),...quizDailyBlocks().map(b=>['bloco:'+b.id,(b.label||topic(b.topic)?.name||'Bloco')+' · '+b.questionIds.map(id=>quizBank.find(q=>q.id===id)?.n).filter(n=>n!==undefined).join(', ')])];let h=heading(mini?miniTitle(quizTopic):'Questões interativas','Correção imediata · flashcards dos erros e chutes')+'<div class="card"><label>Lista <select onchange="quizSet(this.value)">'+options.map(([v,n])=>'<option value="'+esc(v)+'" '+(v===quizTopic?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label><p>'+done.length+' / '+scope.length+' respondidas · '+done.filter(x=>latest.get(x.id).ok).length+' acertos</p><progress value="'+done.length+'" max="'+(scope.length||1)+'"></progress></div>';if(mini){const weight=x=>{const i=Number(x.topic.split('-')[1]);return i>=36&&i<=70?25:15};const points=done.filter(x=>latest.get(x.id).ok).reduce((n,x)=>n+weight(x),0);h+='<div class="card"><strong>Pontuação ponderada do treino:</strong> '+(points/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' / 4,00</div>';}if(!q)return h+'<div class="card"><h2>'+(scope.length?'Lista concluída!':'Nenhuma questão cadastrada para os tópicos de hoje.')+'</h2><p>'+(mini?'Treino concluído. Veja os erros e chutes em Flashcards.':'A lista do dia só inclui questões explicitamente vinculadas aos blocos. Se faltar um lote, consulte a referência do ciclo.')+'</p><button onclick="go(\'Ciclos\')">Voltar ao ciclo</button></div>';h+='<div class="card">'+subjectChip(topic(q.topic)?.subject)+'<small> · Questão '+q.n+' · '+esc(q.source)+'</small><h2 style="margin-top:15px;font-size:19px;letter-spacing:0">'+esc(q.stem)+'</h2>'+q.options.map((o,i)=>{let l=String.fromCharCode(65+i),color=quizFeedback?(l===q.key?'#70d6b5':l===quizChoice?'#ff929e':'#39445c'):l===quizChoice?'#a5b4fc':'#39445c';return '<button '+(quizFeedback?'disabled':'onclick="quizSelect(\''+l+'\')"')+' style="display:block;width:100%;text-align:left;margin:8px 0;padding:14px;border:2px solid '+color+';opacity:1">'+l+' · '+esc(o)+'</button>'}).join('');if(quizFeedback)h+='<div class="item"><strong style="color:'+(quizFeedback.ok?'#70d6b5':'#ff929e')+'">'+(quizFeedback.ok?'Acertou!':'Errou. Gabarito: '+q.key)+'</strong><p>'+esc(q.explanation)+'</p>'+(!quizFeedback.ok||quizFeedback.guess?'<p>Flashcard incluído na revisão.</p>':'')+'<button class="primary" onclick="quizNext()">Próxima questão</button></div>';else h+='<label><input type="checkbox" '+(quizGuess?'checked':'')+' onchange="quizGuess=this.checked"> Chutei / consultei o resumo</label><button class="primary" '+(!quizChoice?'disabled':'')+' onclick="quizSubmit()">Confirmar resposta</button>';return h+'</div>'}
 
 const publishedUpdates=[{"id":"simulado-01","date":"2026-12-07","minutes":150,"remaining":90,"scores":[{"name":"Português","topic":"furb-1","total":10,"correct":8,"notes":"Erros: 5 e 7. Dúvidas: 1 a 7. Três acertos seguros."},{"name":"Raciocínio Lógico","topic":"furb-30","total":5,"correct":2,"notes":"Erros: 11, 14 e 15. Dois acertos seguros."},{"name":"Legislação Municipal","topic":"furb-71","total":10,"correct":3,"notes":"Matéria ainda não estudada."},{"name":"Conhecimentos Específicos","topic":"furb-36","total":25,"correct":7,"notes":"Erros informados: 26, 29, 31, 32, 33, 34, 36, 37, 40, 41, 42, 43, 44, 45, 46, 47, 48. Um erro não identificado."}],"focus":[{"topic":"furb-1","priority":2},{"topic":"furb-2","priority":2},{"topic":"furb-3","priority":2},{"topic":"furb-6","priority":2},{"topic":"furb-11","priority":2},{"topic":"furb-14","priority":2},{"topic":"furb-13","priority":3},{"topic":"furb-15","priority":3},{"topic":"furb-30","priority":3},{"topic":"furb-32","priority":3},{"topic":"furb-36","priority":3},{"topic":"furb-42","priority":3},{"topic":"furb-46","priority":3},{"topic":"furb-48","priority":3},{"topic":"furb-49","priority":3},{"topic":"furb-50","priority":3},{"topic":"furb-53","priority":3},{"topic":"furb-57","priority":3},{"topic":"furb-60","priority":3},{"topic":"furb-61","priority":3},{"topic":"furb-64","priority":3},{"topic":"furb-65","priority":3},{"topic":"furb-66","priority":3},{"topic":"furb-67","priority":3},{"topic":"furb-68","priority":3},{"topic":"furb-70","priority":3},{"topic":"furb-71","priority":3},{"topic":"furb-72","priority":3},{"topic":"furb-73","priority":3},{"topic":"furb-74","priority":3},{"topic":"furb-27","priority":1},{"topic":"furb-28","priority":1}],"blocks":[{"topic":"furb-13","minutes":30},{"topic":"furb-30","minutes":30},{"topic":"furb-71","minutes":30}],"notes":"Meta próxima: 28/50. Priorizar legislação e específicos; não excluir Administração Pública com base em um único simulado."}];
 for(const patch of publishedUpdates)importStudy(patch);
@@ -430,6 +756,6 @@ s.studyBlocks[d]=[...completed,...pending];s.days[d]={...s.days[d],limit:180,fix
 }
 if(!(s.appliedScheduleUpdates||[]).includes('2026-12-09-adm-6-13')){const d='2026-12-09';s.studyBlocks??={};const blocks=s.studyBlocks[d]||[];const ids=[6,7,8,9,10,11,12,13].map(n=>'furb-36-'+n);s.studyBlocks[d]=blocks.filter(b=>b.done||b.topic!=='furb-38');if(!s.studyBlocks[d].some(b=>b.topic==='furb-36'&&b.questionIds?.length))s.studyBlocks[d].push({id:uid(),topic:'furb-36',minutes:60,label:'Direito Administrativo — organização administrativa e princípios',detail:'Questões 6–13 do PDF de Específicos. Consulte o resumo do tópico Organização Administrativa e Princípios; gabarito comentado nas páginas 33–41.',questionIds:ids,done:false});s.appliedScheduleUpdates??=[];s.appliedScheduleUpdates.push('2026-12-09-adm-6-13');replan(true);}
 if(new URLSearchParams(location.search).get('lista')==='adm6-13'){page='Questões';let b=quizDailyBlocks().find(x=>x.topic==='furb-36');quizTopic=b?'bloco:'+b.id:'dia';}if(!(s.appliedScheduleUpdates||[]).includes('integracao-questoes-v2')){let d='2026-12-09';let bs=s.studyBlocks?.[d]||[];for(let b of bs){if(b.topic==='furb-36'&&!b.done){b.questionIds=Array.from({length:8},(_,i)=>'furb-36-'+(i+6));b.detail='Resumo: páginas 9–12. Questões 6–13 do PDF de Específicos (páginas 13–19); gabaritos comentados nas páginas 33–41.';}if(b.topic==='furb-38'&&!b.done)b.questionIds=[];}s.appliedScheduleUpdates??=[];s.appliedScheduleUpdates.push('integracao-questoes-v2');save();}
-if(new URLSearchParams(location.search).get('lista')==='mini01'){page='Questões';quizTopic='mini01';}
+{const list=new URLSearchParams(location.search).get('lista');if(isMini(list)){page='Questões';quizTopic=list;}}
 if(!s.plan.length)replan(true);else render();
 </script></html>

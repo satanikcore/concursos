@@ -1,5 +1,5 @@
 /* Estúdio FURB — Royal Violet. New presentation layer; existing records stay in the original storage. */
-const studioOriginalStorage=(()=>{try{return localStorage.getItem('furb-studio-v1')}catch(e){return null}})();
+const studioOriginalStorage=(()=>{try{const raw=localStorage.getItem('furb-studio-v1');return raw&&JSON.parse(raw).studioLayoutVersion!==34?raw:null}catch(e){return null}})();
 const studioBackupPromise=(async()=>{
  if(!studioOriginalStorage||typeof indexedDB==='undefined')return false;
  try {
@@ -86,7 +86,7 @@ function studioRememberActivity(){
  }
 }
 function studioInstall(){
- pages.push('Configurações');pageNames.Desempenho='Evolução';
+ pages.push('Configurações');pageNames.Desempenho='Evolução';s.studioLayoutVersion=34;
  // Migrate the single old saved position in memory. The old persisted value is never deleted.
  const old=studioDraft(s.lastActivity);if(old&&!s.lastQuizActivity)s.lastQuizActivity=old;
  if(old){s.quizDrafts??={};s.quizDrafts[old.list]??=old}
@@ -104,7 +104,7 @@ function studioHome(){
  const studyMin=sum(sessions,'minutes')+Math.round(sum(attempts,'activeSeconds')/60),goal=cap(d),pctTime=goal?Math.min(100,Math.round(studyMin/goal*100)):0;
  const allRows=taskRows(),tasks=allRows.filter(r=>r.id!=='revision'),day=splitDay(d),isSim=day===3||day===6,isOld=day===0;
  const fixed=!!s.days[d]?.fixedStudy,blocks=finalMode()?[]:fixed?(s.studyBlocks?.[d]||[]):s.plan.filter(p=>p.date===d&&!p.review);
- const pending=tasks.find(r=>!r.done&&r.action),a=studioLastQuiz(),resume=a&&!studioIsExpired(a)&&(a.current||a.list.startsWith('personal:'));
+ const pending=tasks.find(r=>!r.done&&r.action),a=studioLastQuiz(),resume=a&&!studioIsExpired(a)&&(a.current||(a.list.startsWith('personal:')&&s.baseSimulations?.[a.list.slice(9)]&&examAttempts(a.list.slice(9),baseQuizList(a.list.slice(9))).size<s.baseSimulations[a.list.slice(9)].ids.length));
  const sim=Object.entries(s.baseSimulations||{}).find(([k,e])=>e.week===baseWeek()&&e.kind===(day===3?'pl':'esp'));
  const simDone=!!(sim&&baseQuizList(sim[0]).length&&examAttempts(sim[0],baseQuizList(sim[0])).size===sim[1].ids.length);
  const todoCount=tasks.length+(daily.total?1:0)+(isSim?1:0),doneCount=tasks.filter(r=>r.done).length+(daily.total&&daily.done===daily.total?1:0)+(isSim&&simDone?1:0),progress=todoCount?Math.round(doneCount/todoCount*100):0;

@@ -244,24 +244,52 @@ return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name
 function basePrint(token,answerKey=false,block='all'){const entry=s.baseSimulations?.[token];if(entry?.kind==='pl'&&(entry.week===baseWeek()||block==='leg')&&!baseRepairSplit(token))return;const html=basePrintHTML(token,answerKey,block);if(!html){alert('Não é possível imprimir a lista completa neste dispositivo. Restaure o banco de questões original antes de imprimir para não pular nenhuma questão.');return}const w=window.open('','_blank');if(!w){alert('Permita a abertura de nova aba para imprimir o simulado.');return}w.document.open();w.document.write(html);w.document.close();try{w.opener=null}catch(e){}}
 function basePrintButtons(k){const entry=s.baseSimulations?.[k];if(!entry)return '';const p=examProgress(k),bad=entry.kind==='pl'&&!baseBalanced(entry)&&entry.week===baseWeek();return (bad?'<p><strong>A prova antiga será ajustada para completar as 15 de Legislação, mantendo as primeiras 15 de Português.</strong></p>':'')+'<div class="line"><button class="primary" data-token="'+esc(k)+'" onclick="baseOpenQuiz(this.dataset.token)">'+(p.finished?'Ver resultado e corrigir':p.saved?'Continuar simulado · '+p.saved+'/'+p.total:'Resolver simulado no site')+'</button></div>'+(entry.mode==='online'?'':'<details><summary>Impressão das provas anteriores</summary><div class="line"><button data-token="'+esc(k)+'" onclick="basePrint(this.dataset.token)">PDF da prova</button>'+(entry.kind==='pl'?'<button data-token="'+esc(k)+'" onclick="basePrint(this.dataset.token,false,\'leg\')">Imprimir só Legislação</button>':'')+'<button data-token="'+esc(k)+'" onclick="basePrint(this.dataset.token,true)">Gabarito separado</button></div></details>')}
 function baseQuizLegControls(){let units=baseUnits().filter(u=>u.legSection),n=splitPool('pl').filter(q=>splitGroup(q.topic)==='leg').length;return '<details '+(n<15?'open':'')+'><summary>Conteúdos de Legislação estudados · '+n+' questões elegíveis</summary><p><small>As marcações já feitas no Edital e os capítulos concluídos são reconhecidos automaticamente. Se faltar algo, marque aqui apenas o que você já estudou. As questões do PDF são atualizadas com essas marcações.</small></p>'+units.map(u=>'<div class="item line between"><span>'+esc(u.name)+' <small>· '+bankPool(u.topic,u.legSection).length+' questões</small></span><label><input type="checkbox" '+(baseCovered(u)?'checked':'')+' data-id="'+u.topic+'" data-section="'+u.legSection+'" onchange="baseSetSection(this.dataset.id,this.dataset.section,this.checked)"> Estudado</label></div>').join('')+'</details>'}
+function splitPracticeHistory(entry){
+ const days=[['Quinta',add(baseWeek(),3)],['Sexta',add(baseWeek(),4)]].filter(([,d])=>d<=today());
+ if(!days.length)return '';
+ const lookup=new Map(quizBank.map(q=>[q.id,q])),idx=revisionIndex();
+ const rows=new Map();
+ for(const a of s.quizAttempts||[]){
+  if(!days.some(([,d])=>a.date===d)||a.blank||a.choice==='')continue;
+  const id=revisionBaseId(a,lookup);
+  const tid=a.topic||idx.byId.get(id)?.topic||lookup.get(a.id)?.topic||id.match(/furb-\d+(?=-)/)?.[0];
+  if(!id||!tid||!topic(tid)||splitGroup(tid)!=='esp')continue;
+  if(!rows.has(tid))rows.set(tid,new Map(days.map(([,d])=>[d,new Set()])));
+  rows.get(tid).get(a.date).add(id);
+ }
+ const range=days.map(([name,d])=>name+' '+fmt(d).slice(0,5)).join(' · ');
+ const title='<p><strong>Histórico de Específicos</strong><br><small>'+range+'</small></p>';
+ if(!rows.size)return title+'<p><small>Nenhuma resposta registrada nesses dias neste navegador. Se usou outro dispositivo, confira o histórico nele ou sincronize o progresso.</small></p>';
+ const hint=entry?'A prova desta semana já foi criada. As confirmações valem para as próximas provas.':'Confirme apenas o que estudou. Cada marcação atualiza o edital e a prévia da prova.';
+ return title+'<small>'+hint+'</small>'+Array.from(rows,([tid,byDay])=>{
+  const counts=days.filter(([,d])=>byDay.get(d).size).map(([name,d])=>{
+   const n=byDay.get(d).size;
+   return name+' '+fmt(d).slice(0,5)+' · '+n+(n===1?' questão respondida':' questões respondidas');
+  }).join(' / ');
+  const n=bankPool(tid).length;
+  return '<div class="item line between"><div>'+esc(topic(tid).name)+'<br><small>'+counts+(n?'':' · Sem questões no banco deste dispositivo')+'</small></div>'+
+   '<label><input type="checkbox" data-id="'+esc(tid)+'" '+(splitCovered({topic:tid})?'checked':'')+' onchange="baseMarkFromEdital(this.dataset.id,this.checked?Math.max(1,topic(this.dataset.id)?.status||0):0)"> Estudado</label></div>';
+ }).join('');
+}
 function baseQuizCard(kind,day,label,history){
  const week=history.find(([k,v])=>v.week===baseWeek()&&v.kind===kind),entry=week?.[1];
  const {pool,general}=splitExamSource(kind,entry);
  const title='<div class="line between"><strong>'+label+' — '+splitLabel(kind)+'</strong>'+(splitDay()===day?'<span class="tag">Hoje</span>':'')+'</div>';
+ const practice=kind==='esp'?splitPracticeHistory(entry):'';
  const controls=kind==='pl'?splitTopicControls('pt')+baseQuizLegControls():splitTopicControls('esp');
  const preview=splitPreviewPanel(kind,pool,entry,general);
- if(entry)return '<div class="item">'+title+'<small>'+(general?'Simulado geral · ':'')+entry.ids.length+' questões nesta prova</small>'+basePrintButtons(week[0])+controls+preview+'</div>';
- if(kind==='esp'&&!pool.length)return '<div class="item">'+title+'<p>Sem questões de Específicos neste dispositivo.</p>'+bankImportPanel()+controls+'</div>';
+ if(entry)return '<div class="item">'+title+'<small>'+(general?'Simulado geral · ':'')+entry.ids.length+' questões nesta prova</small>'+basePrintButtons(week[0])+practice+controls+preview+'</div>';
+ if(kind==='esp'&&!pool.length)return '<div class="item">'+title+'<p>Sem questões de Específicos neste dispositivo.</p>'+practice+bankImportPanel()+controls+'</div>';
  if(general){
   const marked=splitUnits('esp').length;
   const reason=marked?'Os assuntos marcados estão sem questões neste dispositivo.':'Nenhum assunto de Específicos está marcado como estudado.';
-  return '<div class="item">'+title+'<p>'+reason+' A prova geral pode incluir temas novos e mantém suas marcações no edital.</p>'+
+  return '<div class="item">'+title+practice+'<p>'+reason+' A prova geral pode incluir temas novos e mantém suas marcações no edital.</p>'+
    '<div class="line"><button class="primary" onclick="baseNewQuiz(\'esp\',true)">Iniciar simulado geral · '+Math.min(30,pool.length)+' questões</button></div>'+
-   '<p><small>Para fazer a prova só com o que estudou, confirme os assuntos abaixo antes de iniciar.</small></p>'+
+   '<p><small>Para fazer a prova só com o que estudou, marque os assuntos no histórico ou na lista abaixo antes de iniciar.</small></p>'+
    controls+(marked&&!privateBankCount?bankImportPanel():'')+preview+'</div>';
  }
  const counts=kind==='pl'?' · '+pool.filter(q=>splitGroup(q.topic)==='pt').length+' de Português / '+pool.filter(q=>splitGroup(q.topic)==='leg').length+' de Legislação':'';
- return '<div class="item">'+title+'<small>'+pool.length+' questões elegíveis'+counts+' · meta 30'+(kind==='pl'?' (15 + 15 obrigatórias)':'')+'</small>'+controls+preview+
+ return '<div class="item">'+title+practice+'<small>'+pool.length+' questões elegíveis'+counts+' · meta 30'+(kind==='pl'?' (15 + 15 obrigatórias)':'')+'</small>'+controls+preview+
   '<p><button class="primary" onclick="baseNewQuiz(\''+kind+'\')" '+(!pool.length?'disabled':'')+'>Iniciar simulado online</button></p></div>';
 }
 function baseQuizPanel(full=false){

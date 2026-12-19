@@ -109,7 +109,7 @@ function studioHome(){
  const simDone=!!(sim&&baseQuizList(sim[0]).length&&examAttempts(sim[0],baseQuizList(sim[0])).size===sim[1].ids.length);
  const todoCount=tasks.length+(daily.total?1:0)+(isSim?1:0),doneCount=tasks.filter(r=>r.done).length+(daily.total&&daily.done===daily.total?1:0)+(isSim&&simDone?1:0),progress=todoCount?Math.round(doneCount/todoCount*100):0;
  let heroTitle=pending?pending.title:isSim&&!simDone?'Simulado de '+(day===3?'Português e Legislação':'Conhecimentos Específicos'):daily.done<daily.total?'Revisão por questões':isOld?'Prova antiga da FURB':'Tarefas de hoje em dia';
- let heroDetail=pending?pending.detail:isSim&&!simDone?'30 questões dos assuntos já estudados':daily.done<daily.total?daily.done+' de '+daily.total+' questões de revisão · até 10':isOld?'Domingo é dia de prova antiga.':'Consulte sua evolução ou pratique outro assunto.';
+ let heroDetail=pending?pending.detail:isSim&&!simDone?(day===6?'Até 30 questões de Conhecimentos Específicos':'30 questões dos assuntos já estudados'):daily.done<daily.total?daily.done+' de '+daily.total+' questões de revisão · até 10':isOld?'Domingo é dia de prova antiga.':'Consulte sua evolução ou pratique outro assunto.';
  let heroAction=pending?pending.action:isSim&&!simDone?"go('Simulados')":daily.done<daily.total?"openRevision('day')":isOld?"go('Simulados')":"go('Desempenho')";
  let weekday=new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
  const metric=(name,value,hint,icon)=>'<div class="studio-metric card"><div class="studio-metric-head"><span>'+name+'</span><span class="studio-metric-icon">'+studioIcon(icon)+'</span></div><strong>'+value+'</strong><small>'+hint+'</small></div>';

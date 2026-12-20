@@ -98,8 +98,10 @@ function studioInstall(){
  function intentional(fn,...args){studioQuestionOverride=true;studioDraftHold=null;try{return fn(...args)}finally{studioQuestionOverride=false}}
  quizSelect=v=>intentional(originalSelect,v);quizNext=()=>intentional(originalNext);changeDifficulty=v=>intentional(originalDifficulty,v);quizSubmit=(blank=false)=>intentional(originalSubmit,blank);
  top5Install();
+ strategyInstall();
 }
 function studioHome(){
+ if(top5Active())return strategyHome();
  const d=today(),snap=revisionSnapshot(),daily=revisionDailyStatus(snap),dues=snap.rows.filter(r=>r.due&&r.poolSize),units=baseUnits(),covered=units.filter(baseCovered).length;
  const attempts=(s.quizAttempts||[]).filter(a=>a.date===d),sessions=(s.sessions||[]).filter(a=>a.date===d),safe=attempts.filter(a=>a.ok&&!a.guess).length,answered=Math.max(attempts.length,sum(sessions,'total'));
  const studyMin=sum(sessions,'minutes')+Math.round(sum(attempts,'activeSeconds')/60),goal=cap(d),pctTime=goal?Math.min(100,Math.round(studyMin/goal*100)):0;
@@ -233,11 +235,11 @@ function top5ExamResults(token,list,latest){
 }
 function top5Replan(silent=false){
  if(!top5Active())return top5OldReplan(silent);
- refreshBacklog();const start=today(),queue=baseUnits().filter(u=>!splitCovered(u)).sort((a,b)=>baseRank(a)-baseRank(b));
+ refreshBacklog();const start=today(),queue=baseUnits().filter(u=>strategyTopicOK(u.topic)&&!splitCovered(u));const priorities=new Map(strategyRanking().map(r=>[r.id,r.score]));queue.sort((a,b)=>(priorities.get(b.topic)||0)-(priorities.get(a.topic)||0)||baseRank(a)-baseRank(b));
  // Preserve historical plan and any current in-progress block or answer draft.
  const out=s.plan.filter(p=>p.done||p.date<=start),used=new Set(out.filter(p=>p.date===start&&!p.review&&!p.done).map(p=>baseKey(p.topic,p.legSection)));
  for(let i=queue.length-1;i>=0;i--)if(used.has(baseKey(queue[i].topic,queue[i].legSection)))queue.splice(i,1);
- const assigned=new Set(out.filter(p=>p.review&&p.date>=start&&!p.done).map(p=>p.review)),rev=s.reviews.filter(r=>!r.done).sort((a,b)=>a.due.localeCompare(b.due));
+ const assigned=new Set(out.filter(p=>p.review&&p.date>=start&&!p.done).map(p=>p.review)),rev=s.reviews.filter(r=>!r.done&&strategyTopicOK(r.topic)).sort((a,b)=>a.due.localeCompare(b.due));
  for(let d=start;d<exam;d=add(d,1)){
   if(s.days[d]?.fixedStudy||s.studyBlocks?.[d]?.some(b=>!b.done))continue;
   const free=Math.max(0,cap(d)-sum(s.sessions.filter(x=>x.date===d),'minutes')-sum(out.filter(p=>p.date===d&&!p.done),'minutes'));
@@ -281,5 +283,202 @@ function top5Install(){
  splitSchedulePanel=()=>top5Active()?'<section class="card studio-panel"><h2>Ciclo TOP 5</h2><p>Específicos todos os dias de estudo · quarta e sábado: simulado completo · nos demais dias: novos assuntos e recuperação de lacunas · domingo: prova anterior opcional.</p><p>Revisões D+1, D+3 e D+7, e reforço de erros/chutes. De 18/01 em diante, priorize revisão; 24/01 é a prova oficial.</p></section>':oldSchedule();
  if(top5Active()&&!s.appliedScheduleUpdates?.includes('top5-v1')){
   s.appliedScheduleUpdates??=[];s.appliedScheduleUpdates.push('top5-v1');top5AddD3();replan(true);
+ }
+}
+
+
+/* Estratégia FURB: amostra comparável, Anexo IV e histórico local. Nenhum registro antigo é apagado. */
+const strategySources=[
+ {name:'Câmara de Gaspar · Assistente Administrativo (2024)',n:50,kind:'Mesmo cargo legislativo; edital antigo exigia nível superior',url:'https://www.qconcursos.com/questoes-de-concursos/provas/furb-2024-camara-de-gaspar-sc-assistente-administrativo'},
+ {name:'Câmara de Brusque · Agente Administrativo – Recepção (2024)',n:40,kind:'Nível médio; foco específico em atendimento',url:'https://www.qconcursos.com/questoes-de-concursos/provas/furb-2024-camara-de-brusque-sc-agente-administrativo-recepcao'},
+ {name:'São João Batista · Assistente Administrativo (2025)',n:40,kind:'Nível médio; Prefeitura',url:'https://www.qconcursos.com/questoes-de-concursos/provas/furb-2025-prefeitura-de-sao-joao-batista-sc-assistente-administrativo'},
+ {name:'Jaraguá do Sul · Agente Administrativo (2023)',n:40,kind:'Nível médio; SAMAE',url:'https://www.qconcursos.com/questoes-de-concursos/provas/furb-2023-prefeitura-de-jaragua-do-sul-sc-agente-administrativo'}
+];
+// Presença dos grupos de assunto nas classificações públicas e nos enunciados consultados; não são contagens de questões nem probabilidades.
+const strategyEvidence=[
+ {label:'Interpretação de textos',ids:[1],papers:[0,1,2,3]},
+ {label:'Morfologia e classes de palavras',ids:[11,12,15],papers:[0,1,2,3]},
+ {label:'Pontuação',ids:[8],papers:[0,1,2]},
+ {label:'Sintaxe',ids:[18,19],papers:[0,2,3]},
+ {label:'Crase',ids:[16],papers:[0,2]},
+ {label:'Ortografia',ids:[7],papers:[3]},
+ {label:'Aritmética e problemas (eixo RLM)',ids:[23,24,25,26,27,28,35],papers:[3]},
+ {label:'Direito administrativo: grupo amplo',ids:[36,37,38,39,40,41,54],papers:[0,2,3]},
+ {label:'Atos administrativos',ids:[38],papers:[0,2,3]},
+ {label:'Organização e métodos / gestão administrativa',ids:[50,51,58,59,60],papers:[0,1,2,3]},
+ {label:'Documentos, arquivo e gestão documental',ids:[44,52,53,63],papers:[0,1,2,3]},
+ {label:'Redação oficial e correspondência',ids:[42,43],papers:[0,3]},
+ {label:'Ética e postura profissional',ids:[45],papers:[0,1,2,3]},
+ {label:'Relações humanas e atendimento',ids:[46,61,62],papers:[0,1,2]},
+ {label:'Estoque e patrimônio',ids:[55,56],papers:[0,1]},
+ {label:'Orçamento e finanças',ids:[47,48,49],papers:[0,2]},
+ {label:'Gestão de pessoas',ids:[57],papers:[3]},
+ {label:'Informática aplicada',ids:[64,65,66],papers:[0,1,2]},
+ {label:'Segurança da informação e proteção de dados',ids:[67,68],papers:[1,2]},
+ {label:'Legislação local/regimento (normas de outros municípios não transferíveis)',ids:[71,72,73,74],papers:[0,1,2,3],local:true}
+];
+function strategyTopicOK(id){const m=String(id||'').match(/^furb-(\d+)$/);return !!m&&Number(m[1])>=1&&Number(m[1])<=74}
+function strategyQuestionOK(q){
+ if(!q||!strategyTopicOK(q.topic)||!Array.isArray(q.options)||q.options.length<2||!q.options[String(q.key||'').charCodeAt(0)-65])return false;
+ const stem=revisionNormalize(q.stem);
+ // Excluir da fila automática somente incompatibilidades identificáveis. Não excluir menções a leis revogadas quando a questão trata da transição/lei atual.
+ if(splitGroup(q.topic)==='leg'&&/(?:lei organica|estatuto|regimento interno|lei municipal|lei complementar municipal).{0,100}(?:de|do municipio de|da camara de)\s+(?:gaspar|brusque|jaragua do sul|sao joao batista|florianopolis|itajai|blumenau)\b/.test(stem))return false;
+ if(splitGroup(q.topic)==='esp'){
+  if(/(?:lei\s*(?:n[.ºo°]*\s*)?8[.]666\s*[/\-]\s*(?:19)?93|lei\s*(?:n[.ºo°]*\s*)?10[.]520\s*[/\-]\s*(?:20)?02)/.test(stem)&&!/14[.]133|transicao|revogad/.test(stem))return false;
+  if(/(?:de acordo com|segundo|nos termos|conforme|com base n[ao])[^.]{0,75}(?:8[.]112\s*[/\-]\s*(?:19)?90|9[.]784\s*[/\-]\s*(?:19)?99|1[.]171\s*[/\-]\s*(?:19)?94)\b/.test(stem))return false;
+ }
+ return true;
+}
+function strategyEvidenceFor(id){const n=Number(String(id).slice(5)),rows=strategyEvidence.filter(e=>e.ids.includes(n));return {labels:rows.map(e=>e.label),count:new Set(rows.filter(e=>!e.local).flatMap(e=>e.papers)).size,local:rows.some(e=>e.local)}}
+function strategyPool(id){return (revisionIndex().byTopic.get(id)||[]).filter(strategyQuestionOK)}
+function strategyHistory(){
+ const idx=revisionIndex(),lookup=new Map(quizBank.map(q=>[q.id,q])),byTopic=new Map(),byBase=new Map();
+ for(const a of s.quizAttempts||[]){const id=revisionBaseId(a,lookup),q=idx.byId.get(id)||lookup.get(a.id);if(q&&!strategyQuestionOK(q))continue;const t=q?.topic||a.topic;if(!strategyTopicOK(t))continue;const event={...a,baseQuestion:id,topic:t};const arr=byTopic.get(t)||[];arr.push(event);byTopic.set(t,arr);const b=byBase.get(id)||[];b.push(event);byBase.set(id,b)}
+ return {byTopic,byBase};
+}
+function strategyRanking(){
+ const h=strategyHistory(),d=today(),finishedToday=new Set(Object.values(s.strategySessions||{}).filter(x=>x.done&&x.finished===d).map(x=>x.topic));
+ return s.topics.filter(t=>strategyTopicOK(t.id)).map(t=>{
+   const group=splitGroup(t.id),e=strategyEvidenceFor(t.id),attempts=h.byTopic.get(t.id)||[];
+   const latest=new Map();for(const a of attempts)latest.set(a.baseQuestion,a);
+   const sample=[...latest.values()].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,12),safe=sample.filter(a=>a.ok&&!a.guess).length,bad=sample.length-safe;
+   const pool=strategyPool(t.id),fresh=pool.filter(q=>!h.byBase.has(q.id)).length,weight=group==='esp'?25:15;
+   const unknown=!sample.length,rate=sample.length?safe/sample.length:null,weak=unknown?.65:1-rate;
+   const last=attempts.at(-1)?.date||'',lastGuided=Object.values(s.strategySessions||{}).filter(x=>x.topic===t.id&&x.done).map(x=>x.finished).sort().at(-1),score=weight*(1+e.count*.18+(e.local?.45:0)+weak*1.4+(unknown?.35:0)+(fresh?.15:0))- (finishedToday.has(t.id)?100:0) -(last===d?10:0)-(lastGuided===add(d,-1)?25:lastGuided===add(d,-2)?12:0);
+   return {t,id:t.id,group,e,pool,fresh,score,n:sample.length,safe,bad,rate,unknown,last,finishedToday:finishedToday.has(t.id)};
+ }).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id,undefined,{numeric:true}));
+}
+function strategyDistinct(pool,history,used=new Set(),limit=5,requireNew=false){
+ const stems=new Set(),ids=new Set(),chosen=[];
+ const knownStems=new Set();for(const id of history.byBase.keys()){const q=revisionIndex().byId.get(id);if(q)knownStems.add(revisionNormalize(q.stem).replace(/\s+/g,' ').trim())}
+ const excludedStems=new Set([...used].map(id=>revisionIndex().byId.get(id)).filter(Boolean).map(q=>revisionNormalize(q.stem).replace(/\s+/g,' ').trim()));
+ const rank=q=>{const a=history.byBase.get(q.id)?.at(-1),stem=revisionNormalize(q.stem).replace(/\s+/g,' ').trim();return !a&&!knownStems.has(stem)?0:!a||!a.ok||a.guess?1:2};
+ const sorted=pool.filter(q=>!used.has(q.id)&&(!requireNew||rank(q)===0)).sort((a,b)=>rank(a)-rank(b)||(history.byBase.get(a.id)?.at(-1)?.date||'').localeCompare(history.byBase.get(b.id)?.at(-1)?.date||'')||a.id.localeCompare(b.id,undefined,{numeric:true}));
+ for(const q of sorted){const stem=revisionNormalize(q.stem).replace(/\s+/g,' ').trim();if(ids.has(q.id)||stems.has(stem)||excludedStems.has(stem))continue;ids.add(q.id);stems.add(stem);chosen.push(q);if(chosen.length>=limit)break}
+ return chosen;
+}
+function strategyActiveSession(){
+ return Object.entries(s.strategySessions||{}).reverse().find(([k,x])=>!x.done&&x.stages?.length);
+}
+function strategyStageName(stage){return {diagnostico:'Diagnóstico',aprendizagem:'Aprendizagem',fixacao:'Fixação inédita'}[stage]||'Estudo guiado'}
+function strategyMakeStage(id,phase,limit,requireNew=false){
+ const g=s.strategySessions[id],history=strategyHistory(),used=new Set(g.stages.flatMap(st=>s.revisionBatches?.[st.token]?.items?.map(x=>x.id)||[])),pool=strategyPool(g.topic);
+ const chosen=strategyDistinct(pool,history,used,limit,requireNew);if(!chosen.length)return false;
+ s.revisionBatches??={};let n=1,d=today();while(s.revisionBatches[d+'-'+n])n++;const token=d+'-'+n;
+ s.revisionBatches[token]={date:d,group:'strategy-'+g.topic,items:chosen.map(q=>({id:q.id,target:revisionGroup(q)})),guided:{id,phase}};
+ g.stages.push({phase,token});save();quizSet('revision:'+token);return true;
+}
+function strategyNext(group=null,goals=top5DailyTargets(),ranking=strategyRanking()){
+ ranking=ranking.filter(r=>r.pool.length&&!r.finishedToday);
+ const pending=goals.rows.filter(r=>r.done<r.target),preferred=group||(pending.some(r=>r.g==='esp')?'esp':pending.sort((a,b)=>(b.target-b.done)-(a.target-a.done))[0]?.g);
+ const eligible=preferred?ranking.filter(r=>r.group===preferred):ranking;
+ return eligible[0]||(!group&&ranking[0]);
+}
+function strategyStart(group=null){
+ if(!top5Active())return;
+ const active=strategyActiveSession();if(active){quizSet('revision:'+active[1].stages.at(-1).token);return}
+ const selected=strategyNext(group);if(!selected){alert('Banco sem questões disponíveis nessa matéria. Importe seu banco em Cobertura.');return}
+ s.strategySessions??={};const id=uid();s.strategySessions[id]={topic:selected.id,date:today(),stages:[],done:false};
+ // Em bancos pequenos, reservar questões diferentes para verificação posterior.
+ const limit=Math.min(5,Math.max(1,Math.floor(selected.pool.length/2)));
+ if(!strategyMakeStage(id,'diagnostico',limit)){delete s.strategySessions[id];save();alert('Nenhuma questão elegível para o diagnóstico.')}
+}
+function strategyComplete(id,result){
+ const g=s.strategySessions[id];if(!g||g.done)return;
+ g.done=true;g.result=result;g.finished=today();save();page='Início';render();
+}
+function strategyAdvance(id){
+ const g=s.strategySessions?.[id];if(!g||g.done)return;
+ const current=g.stages.at(-1),p=revisionProgress(current.token);if(!p.total||p.done!==p.total)return;
+ const rate=p.safe/p.total;
+ if(current.phase==='diagnostico'){
+  if(rate<.8&&strategyMakeStage(id,'aprendizagem',Math.min(8,Math.max(1,Math.floor(strategyPool(g.topic).length/3)))))return;
+  if(strategyMakeStage(id,'fixacao',5,true))return;
+  strategyComplete(id,'amostra limitada');return;
+ }
+ if(current.phase==='aprendizagem'){
+  if(strategyMakeStage(id,'fixacao',5,true))return;
+  strategyComplete(id,'revisar · sem questões inéditas disponíveis');return;
+ }
+ strategyComplete(id,p.total>=5&&p.safe>=Math.ceil(p.total*.9)?'avanço provisório':p.total<5?'amostra limitada':'reforçar na revisão');
+}
+function strategyEnd(token,scope,latest){
+ const b=s.revisionBatches?.[token],g=b?.guided&&s.strategySessions?.[b.guided.id];if(!g)return null;
+ const p=revisionProgress(token),phase=b.guided.phase;
+ if(scope.length!==b.items.length)return '<section class="card"><h2>Banco necessário para retomar</h2><p>As respostas continuam salvas. Importe o banco original.</p><button onclick="go(\'Cobertura\')">Conferir banco</button></section>';
+ const id=b.guided.id,rate=p.total?p.safe/p.total:0;
+ return '<section class="card studio-panel"><h2>'+strategyStageName(phase)+' concluída</h2><div class="metric">'+p.safe+'/'+p.total+' seguros</div><p>'+esc(topic(g.topic)?.name||g.topic)+'</p><p>'+(phase==='diagnostico'?(rate>=.8?'Bom diagnóstico. Testaremos com outras questões.':'Vamos aprender pelos erros, sem leitura obrigatória.'):phase==='aprendizagem'?'Agora teste se consegue aplicar o conceito em questões inéditas.':p.total>=5&&rate>=.9?'Avance provisoriamente. A revisão vai confirmar a retenção.':'Amostra pequena ou erros ainda presentes: volte ao assunto na revisão, sem ficar preso nele.')+'</p><div class="line">'+(!g.done&&g.stages.at(-1)?.token===token?'<button class="primary" data-id="'+esc(id)+'" onclick="strategyAdvance(this.dataset.id)">'+(phase==='fixacao'?'Concluir e avançar':'Próxima etapa')+'</button><button data-id="'+esc(id)+'" onclick="strategyComplete(this.dataset.id,\'revisar\')">Avançar e revisar depois</button>':'<button onclick="go(\'Início\')">Voltar ao plano</button>')+'</div></section>';
+}
+function strategyRevisionSnapshot(old){
+ const snap=old();
+ const rows=snap.rows.filter(r=>strategyTopicOK(r.topic)).map(r=>{
+  const pool=r.pool.filter(strategyQuestionOK),a=r.attempts.filter(x=>{const q=snap.idx.byId.get(x.baseQuestion);return !q||strategyQuestionOK(q)}).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))),last=a.at(-1),lastBad=a.findLastIndex(x=>x.bad),safeDates=new Set(a.slice(lastBad+1).filter(x=>!x.bad).map(x=>x.date));
+  const offset=last?.bad?1:[1,3,7][Math.min(2,Math.max(0,safeDates.size-1))];
+  const reviewDue=last?add(last.date,offset):today(),due=reviewDue<=today(),needs=lastBad>=0&&safeDates.size<3,miss=a.filter(x=>x.bad).length;
+  return {...r,pool,poolSize:pool.length,fresh:pool.filter(q=>!snap.history.has(q.id)).length,attempts:a,last:last?.date||'',due,reviewDue,needs,miss,safeAfter:safeDates.size};
+ });
+ return {...snap,rows:rows.sort((a,b)=>Number(b.due)-Number(a.due)||Number(b.needs)-Number(a.needs)||a.reviewDue.localeCompare(b.reviewDue)||b.miss-a.miss)};
+}
+function strategyRevisionSelection(key,snap=revisionSnapshot()){
+ const limit=key==='day'||key==='all'?10:5,rank=new Map(strategyRanking().map(r=>[r.id,r.score])),h=strategyHistory();
+ let rows=key==='day'||key==='all'?snap.rows.filter(r=>r.poolSize&&(key==='day'?r.due:r.needs||r.miss>0)):[{key,topic:key.split(':')[0],pool:revisionPool(key,snap.idx).filter(strategyQuestionOK),needs:false,miss:0,reviewDue:today()}];
+ rows=rows.filter(r=>strategyTopicOK(r.topic)).sort((a,b)=>Number(b.needs)-Number(a.needs)||(rank.get(b.topic)||0)-(rank.get(a.topic)||0)||a.reviewDue.localeCompare(b.reviewDue));
+ const chosen=[],seen=new Set(),stems=new Set();
+ const lists=rows.map(r=>({r,qs:strategyDistinct(r.pool,h,new Set(),limit)}));
+ // Primeira passagem: uma pergunta de cada conceito devido. Se houver poucas, use outras do mesmo conceito.
+ for(let i=0;chosen.length<limit&&lists.some(l=>l.qs.length>i);i++)for(const l of lists){const q=l.qs[i],stem=q&&revisionNormalize(q.stem).replace(/\s+/g,' ').trim();if(!q||seen.has(q.id)||stems.has(stem))continue;seen.add(q.id);stems.add(stem);chosen.push({id:q.id,target:l.r.key});if(chosen.length===limit)break}
+ // Se existem inéditas na seleção de um conceito, elas vêm antes das repetições naquele conceito.
+ return chosen;
+}
+function strategySourcesPanel(){
+ return '<details class="card studio-panel"><summary><strong>Como as prioridades foram definidas</strong></summary><p>Amostra: 4 provas FURB (170 questões no total dos cadernos). Foi comparada a presença dos grupos temáticos nas classificações e nos enunciados consultados; não é uma auditoria individual de todas as 170 questões nem uma previsão da próxima prova.</p><p>O <a href="https://anexos-r2.selecao.net.br/uploads/342/concursos/581/anexos/d1056397-c44a-4e41-9330-d52cab0024bb.pdf" target="_blank" rel="noopener">Anexo IV do edital</a> é o filtro principal. Os tópicos previstos não são descartados por ausência na amostra. Normas locais de outros municípios não são conteúdo da sua prova.</p>'+strategySources.map(x=>'<div class="item"><a href="'+x.url+'" target="_blank" rel="noopener">'+esc(x.name)+'</a><br><small>'+x.n+' questões · '+esc(x.kind)+'</small></div>').join('')+'<h3>Presença na amostra, por grupo</h3>'+strategyEvidence.map(e=>'<div class="item line between"><span>'+esc(e.label)+'</span><span class="tag">'+e.papers.length+'/4'+(e.local?' · local':'')+'</span></div>').join('')+'<small>As provas não são idênticas: categorias amplas podem incluir subtópicos diferentes e legislação de outro órgão não gera frequência para cada lei de São Francisco do Sul.</small></details>';
+}
+function strategyRankingPanel(){
+ const rows=strategyRanking(),available=rows.filter(r=>r.pool.length),missing=rows.filter(r=>!r.pool.length);
+ return '<section class="card studio-panel"><div class="studio-section-head"><h2>Radar de prioridades</h2><span class="tag">'+available.length+'/'+rows.length+' temas com questões</span></div><small>Prioridade = relevância observada, peso do edital, erros/chutes, conteúdo não testado e rotação. Não é chance de cair na prova.</small>'+available.slice(0,8).map((r,i)=>'<div class="item"><div class="line between"><strong>'+esc(r.t.name)+'</strong><span class="tag">'+(i<3?'Alta':'Próxima')+'</span></div><small>'+esc(r.t.subject)+' · '+(r.e.local?'Norma local do edital':r.e.count?'Grupo visto em '+r.e.count+'/4 provas':'Previsto no edital; sem evidência específica na amostra')+' · '+(r.n?r.safe+'/'+r.n+' seguros recentes':'Ainda não testado')+' · '+r.fresh+' inéditas no banco</small></div>').join('')+(missing.length?'<details><summary>'+missing.length+' tópicos do edital sem questões no banco deste aparelho</summary><p>Importe o banco privado para ampliar a cobertura; não serão marcados como aprendidos automaticamente.</p>'+missing.map(r=>'<div class="item">'+esc(r.t.name)+'</div>').join('')+'</details>':'')+'</section>';
+}
+function strategyProgressPanel(){
+ const entries=Object.entries(s.baseSimulations||{}).filter(([k,e])=>e.kind==='full').sort((a,b)=>a[0].localeCompare(b[0])).map(([k])=>{const list=baseQuizList(k);return top5Score(list,examAttempts(k,list))}).filter(v=>v.valid),a=entries.at(-2),b=entries.at(-1),h=strategyHistory();
+ const groups=top5Rules.map(([g,label,n,w])=>{const rows=[...h.byTopic].filter(([tid])=>splitGroup(tid)===g).flatMap(([tid,ar])=>ar),last=new Map();for(const x of rows)last.set(x.baseQuestion,x);const unique=[...last.values()],safe=unique.filter(x=>x.ok&&!x.guess).length;return {g,label,n,w,total:unique.length,safe}});
+ return '<section class="card studio-panel"><h2>Evolução em pontos</h2>'+(b?'<div class="metric">'+top5Fmt(b.score)+'/10</div><p>'+(a?'Variação entre os dois últimos simulados completos: '+(b.score-a.score>=0?'+':'')+top5Fmt(b.score-a.score):'Primeiro simulado completo: referência inicial')+'</p>':'<p>Finalize dois simulados completos para medir pontos recuperados. O estudo abaixo é separado da nota oficial.</p>')+groups.map(r=>{const final=b?.rows.find(x=>x.g===r.g),prev=a?.rows.find(x=>x.g===r.g),delta=final&&prev?final.points-prev.points:null;return '<div class="item"><strong>'+r.label+'</strong><p><small>'+r.safe+'/'+r.total+' questões distintas com último acerto seguro'+(final?' · '+top5Fmt(final.points)+'/'+top5Fmt(r.n*r.w/100)+' no último simulado':'')+(delta!==null?' · '+(delta>=0?'+':'')+top5Fmt(delta)+' ponto(s) vs. anterior':'')+'</small></p><progress value="'+r.safe+'" max="'+(r.total||1)+'"></progress></div>'}).join('')+'<small>Acerto seguro não é previsão de nota; a comparação em pontos usa apenas provas completas, com as mesmas proporções.</small></section>';
+}
+function strategyHome(){
+ const d=today(),goals=top5DailyTargets(),dly=revisionDailyStatus(),active=strategyActiveSession(),rank=strategyRanking(),next=strategyNext(null,goals,rank),left=Math.round((new Date(exam+'T12:00:00')-new Date(d+'T12:00:00'))/86400000),slot=splitDay(d)===3?1:splitDay(d)===6?2:0,sim=slot&&top5SimEntries().find(([k,e])=>e.slot===slot),simPending=slot&&(!sim||!examProgress(sim[0]).finished),dailyDone=sum(goals.rows,'done');
+ const title=active?'Continuar estudo guiado':simPending?'Simulado completo de hoje':goals.total&&dailyDone>=goals.total&&dly.done>=dly.total?'Meta de hoje alcançada':'Estudar agora';
+ const subtitle=active?(topic(active[1].topic)?.name||'Assunto do bloco')+' · '+strategyStageName(active[1].stages.at(-1).phase):simPending?'50 questões · nota ponderada e diagnóstico':next?'Próximo tema prioritário: '+next.t.name:'Importe o banco para ampliar seus temas.';
+ const heroAction=active?'strategyStart()':simPending?"go('Simulados')":'strategyStart()';
+ return '<div class="studio-home"><div class="studio-page-head"><div><div class="studio-heading-date">'+esc(fmt(d))+' · '+left+' dias até a prova</div><h1>Hoje</h1><p>Operação TOP 5 · 100% por questões</p></div><label class="studio-time-control">Tempo disponível<select onchange="setDailyTime(this.value)">'+[...new Set([0,60,120,180,210,240,360,cap(d)])].sort((a,b)=>a-b).map(v=>'<option value="'+v+'" '+(v===cap(d)?'selected':'')+'>'+studioMinutes(v)+'</option>').join('')+'</select></label></div><section class="studio-hero"><div class="studio-hero-content"><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><div class="studio-hero-actions"><button class="primary" onclick="'+heroAction+'">'+(active?'Continuar':simPending?'Abrir simulado':'Estudar agora')+'</button>'+(simPending&&!active?'<button onclick="strategyStart()">Estudar por questões</button>':'')+(dly.total>dly.done?revisionButton('day','Revisão de hoje'):'')+(!active&&studioLastQuiz()&&!studioIsExpired(studioLastQuiz())?'<button onclick="studioResumeQuiz()">Retomar lista anterior</button>':'')+'</div></div><div class="studio-ring-wrap"><div class="studio-ring" style="--completion:'+(goals.total?Math.min(100,Math.round(100*dailyDone/goals.total)):0)+'%"><div><strong>'+dailyDone+'/'+goals.total+'</strong><small>questões</small></div></div><div><strong>Meta adaptativa</strong><small>Sem leitura obrigatória</small></div></div></section>'+(!cap(d)?'<div class="card"><p>Dia sem meta obrigatória. Descanse ou retome quando tiver disposição.</p></div>':'')+'<div class="studio-two"><section class="card studio-panel"><h2>Meta de hoje</h2><p><small>Específicos recebem a maior parte. Erros e chutes entram na revisão.</small></p>'+goals.rows.slice().reverse().map(r=>'<div class="item line between"><div><strong>'+r.label+'</strong><br><small>'+r.done+'/'+r.target+' questões</small></div>'+(r.done<r.target?'<button data-g="'+r.g+'" onclick="strategyStart(this.dataset.g)">Praticar</button>':'<span class="tag">'+(r.target?'Meta atingida':'Opcional')+'</span>')+'</div>').join('')+'</section><section class="card studio-panel"><h2>Revisão por questões</h2><p>Erros, chutes e conceitos estudados. D+1, D+3 e D+7.</p><div class="metric">'+dly.done+'/'+dly.total+'</div><progress value="'+dly.done+'" max="'+(dly.total||1)+'"></progress><div class="line">'+(dly.total>dly.done?revisionButton('day',dly.done?'Continuar revisão':'Revisar agora'):'')+'<button onclick="go(\'Flashcards\')">Ver pendências</button></div></section></div>'+strategyRankingPanel()+strategyProgressPanel()+'<section class="card studio-panel"><h2>Provas e simulados</h2><p>Quarta e sábado · 50 questões · 4h · mesmo peso do edital.</p><button onclick="go(\'Simulados\')">Abrir simulados</button></section>'+strategySourcesPanel()+(!privateBankCount?'<section class="studio-bank-notice"><div><strong>Banco privado não carregado neste dispositivo</strong><small>Importe o JSON original; o progresso existente não será apagado.</small></div><button onclick="go(\'Cobertura\')">Conferir banco</button></section>':'')+'</div>';
+}
+function strategyLegacyCards(){
+ return '<details class="card"><summary>Flashcards anteriores · opcionais ('+(s.cards||[]).length+')</summary><p>Preservados, fora da fila diária. A revisão principal agora é por questões.</p>'+ (s.cards||[]).map(c=>'<details class="item"><summary>'+esc(c.front)+'</summary><p>'+esc(c.back)+'</p></details>').join('')+'</details>';
+}
+
+
+function strategyInstall(){
+ const oldSnap=revisionSnapshot,oldRevSelect=revisionSelection,oldRevUrgency=revisionUrgency,oldRevEnd=revisionEnd,oldRevPanel=revisionPanel,oldGroup=revisionGroupTitle,oldScope=revisionScope,oldAvailable=top5Available,oldSplitSource=splitExamSource,oldSplitPool=splitPool,oldBlocks=quizDailyBlocks,oldTaskRows=taskRows,oldHint=hintPanel,oldCheat=cheatForQuiz,oldTime=setDailyTime,oldCoach=coachPanel,oldSchedule=splitSchedulePanel,oldReplan=replan,oldTrain=top5Train;
+ revisionGroupTitle=g=>typeof g==='string'&&g.startsWith('strategy-')?'Estudo guiado · '+(topic(g.slice(9))?.name||'Assunto'):oldGroup(g);
+ revisionSnapshot=()=>top5Active()?strategyRevisionSnapshot(oldSnap):oldSnap();
+ revisionSelection=(key,snap)=>top5Active()?strategyRevisionSelection(key,snap):oldRevSelect(key,snap);
+ revisionUrgency=r=>top5Active()?!!(r.due&&(r.needs||ageDays(r.reviewDue)>=3)):oldRevUrgency(r);
+ revisionEnd=(token,scope,latest)=>strategyEnd(token,scope,latest)||oldRevEnd(token,scope,latest);
+ revisionScope=token=>{const list=oldScope(token),b=s.revisionBatches?.[token];return b?.guided?list.map(q=>({...q,source:strategyStageName(b.guided.phase)+' · '+q.source.replace(/^Revisão · /,'')})):list};
+ revisionPanel=()=>top5Active()?oldRevPanel().replace('Dois acertos seguros em questões diferentes após um erro permitem avançar para revisão espaçada.','Revisão no dia seguinte ao erro; depois de acertos seguros em dias distintos, os intervalos passam a 3 e 7 dias.')+strategyLegacyCards():oldRevPanel();
+ top5Available=()=>oldAvailable().filter(strategyQuestionOK);
+ splitPool=kind=>oldSplitPool(kind).filter(strategyQuestionOK);
+ splitExamSource=(...args)=>{const x=oldSplitSource(...args);return {...x,pool:x.pool.filter(strategyQuestionOK)}};
+ quizDailyBlocks=(d=today())=>oldBlocks(d).filter(b=>!top5Active(d)||strategyTopicOK(b.topic)).map(b=>{if(!top5Active(d))return b;const existing=studioDraftFor('bloco:'+b.id);if(existing?.current)return b;const ids=new Map(quizBank.map(q=>[q.id,q]));return {...b,questionIds:b.questionIds.filter(id=>strategyQuestionOK(ids.get(id)))}}).filter(b=>b.questionIds.length);
+ taskRows=()=>oldTaskRows().filter(r=>!top5Active()||!r.topic||strategyTopicOK(r.topic));
+ const isVerification=()=>{const phase=quizTopic?.startsWith('revision:')&&s.revisionBatches?.[quizTopic.slice(9)]?.guided?.phase;return phase==='diagnostico'||phase==='fixacao'};
+ hintPanel=(...args)=>isVerification()?'':oldHint(...args);
+ cheatForQuiz=(...args)=>isVerification()?'':oldCheat(...args);
+ setDailyTime=v=>{if(Number(v)===0){s.days[today()]={...s.days[today()],limit:0};replan(true)}else oldTime(v)};
+ top5Train=g=>top5Active()?strategyStart(g):oldTrain(g);
+ coachPanel=()=>strategyProgressPanel()+strategyRankingPanel()+strategySourcesPanel()+oldCoach();
+ splitSchedulePanel=()=>top5Active()?'<section class="card studio-panel"><h2>Preparação estratégica</h2><p>Todos os dias de estudo: blocos por questões, priorizando Específicos e lacunas; no fim, revisão D+1, D+3 e D+7. Quarta e sábado: simulado completo. O ciclo anterior permanece disponível como referência.</p></section>':oldSchedule();
+ replan=(silent=false)=>oldReplan(silent);
+ if(top5Active()&&!s.appliedScheduleUpdates?.includes('strategy-furb-v1')){
+  s.appliedScheduleUpdates??=[];s.appliedScheduleUpdates.push('strategy-furb-v1');
+  // Preserve the old planning snapshot; answer history, cards, private IndexedDB and sync keys are untouched.
+  s.strategyPreviousPlan??=structuredClone(s.plan||[]);save();
  }
 }

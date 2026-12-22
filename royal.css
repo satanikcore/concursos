@@ -183,3 +183,63 @@ body.focus-mode aside.studio-sidebar,body.focus-mode #mobile{display:none}body.f
  #nb-print .nb-history{display:block}
  #nb-print .nb-history span{padding:0;margin-right:9pt;font-size:9pt;display:inline-block}
 }
+
+/* Ajuda sob demanda e correção por alternativa */
+.gd-help,.gd-review,.gd-test,.gd-stats,.gd-check{min-width:0;overflow-wrap:anywhere}
+.gd-help{margin:15px 0 17px}
+.gd-actions,.gd-grade,.gd-test,.gd-heading,.gd-check{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.gd-actions button,.gd-steps button,.gd-check button{display:inline-flex;align-items:center;gap:8px;font-size:.87rem;line-height:1.3;margin:0;min-height:40px;padding:9px 14px;border-color:#604078;color:#efdbff;background:#21132e}
+.gd-actions button:first-child::before{content:"Aa";font-family:Georgia,serif;font-size:1.08rem;color:#d8a5ff;font-weight:bold}
+.gd-actions button:nth-child(2)::before{content:"?";color:#eacfff;border-radius:50%;border:1.5px solid #ae80d2;width:17px;height:17px;display:grid;place-items:center;font-size:12px;line-height:1}
+.gd-actions button:last-child{background:transparent;border-color:var(--line);color:#c8c0d9}
+.gd-actions button[aria-pressed=true],.gd-steps button:hover,.gd-actions button:hover{background:#3f2058;border-color:#b679e1;color:white}
+#guide-state,.gd-closed{display:block;color:var(--muted);font-size:.8rem;margin:8px 0}
+.gd-plain,.gd-steps,.gd-check,.gd-clue,.gd-paper,.gd-grade{border:1px solid #48325b;border-radius:12px;padding:15px 17px;margin:12px 0;background:#1d132c}
+.gd-plain strong,.gd-steps b,.gd-clue b{color:#e2bbff;font-size:.92rem}
+.gd-plain p,.gd-steps p,.gd-clue p{margin:4px 0 0;white-space:pre-line;color:#eee7f7}
+.gd-steps{background:#131425;border-color:#394063}
+.gd-steps b{color:#c1caff}
+.gd-steps>div+div,.gd-clue p+p{margin-top:11px;padding-top:11px;border-top:1px solid #38334e}
+.gd-steps button,.gd-steps small{display:inline-block;margin-top:12px}
+.gd-heading,.gd-check{justify-content:space-between}
+.gd-heading{margin:18px 0 12px}
+.gd-heading h3{margin:0}
+.gd-heading>span{color:#97ebcf;font-size:.86rem;font-weight:700}
+.gd-rule,.gd-summary{padding:6px 0 6px 14px;border-left:3px solid #a05ed2}
+.gd-grade{background:#191728;font-size:.88rem}
+.gd-grade b,.gd-summary{color:#e5c6ff}
+.gd-grade span{color:#c6bbd7}
+.gd-grade[data-grade=ok] b{color:#86e1be}
+.gd-grade[data-grade=rev] b{color:#ffb3bd}
+.gd-option{border-radius:11px;padding:14px;margin:9px 0;background:#181424;border:1px solid #392c4b;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;font-size:.95rem;line-height:1.5}
+.gd-option>span{background:#342943;border-radius:8px;display:grid;place-items:center;width:28px;height:28px;color:#efdcff;font-weight:750}
+.gd-option small{font-size:.79rem;color:#cbb7dd;font-weight:600;display:block;margin:1px 0 5px}
+.gd-option p{color:#d2c8dd;margin:6px 0 0}
+.gd-option.gd-good{border-color:#286251;background:#0c2224}
+.gd-good small{color:#97ebcf}
+.gd-good>span{background:#194c43;color:#adf9e2}
+.gd-miss{background:#261522;border-color:#77334b}
+.gd-miss small{color:#ffb3bd}
+.gd-miss>span{background:#582136;color:#ffb3bd}
+.gd-paper{background:#f5eedf;color:#292335;border-color:#d9cfac}
+.gd-paper summary{color:#352646;font-weight:700;cursor:pointer}
+.gd-paper ul{padding-left:22px;margin:12px 0 0}
+.gd-paper li{padding:4px 0;line-height:1.5;border-bottom:1px solid #d3ced0}
+.gd-test{margin:18px 0}
+.gd-test small{flex:1 1 200px}
+.gd-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:15px 0}
+.gd-stats>div{color:var(--muted);background:var(--panel-light);font-size:.84rem;border-radius:10px;padding:12px}
+.gd-stats b{display:block;color:white;font-size:1.35rem;margin-top:4px}
+#nb-screen [data-state=first]{--nb-tone:#95caff}
+#nb-screen [data-state=help]{--nb-tone:#d09dff}
+@media(max-width:990px){.gd-stats{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){
+ .gd-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .gd-actions button,.gd-steps button{font-size:.8rem;padding:8px 5px;justify-content:center;min-height:44px}
+ .gd-actions button:last-child{grid-column:1/-1}
+ .gd-option{grid-template-columns:24px minmax(0,1fr);padding:11px;gap:8px;font-size:.9rem}
+ .gd-option>span{width:24px;height:24px}
+ .gd-plain,.gd-steps,.gd-check,.gd-clue,.gd-paper,.gd-grade{padding:12px}
+ .gd-test button,.gd-steps button{width:100%}
+ .gd-stats>div{font-size:.78rem}
+}

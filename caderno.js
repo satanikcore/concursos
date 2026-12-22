@@ -7,7 +7,7 @@ const notebookConcepts=new Map([
  ['revq-39-direito-administrativo-1','furb-39:autotutela'],
  ['revq-39-direito-administrativo-2','furb-39:legalidade']
 ]);
-const notebookLabels={critical:'Crítico',attention:'Atenção',unsure:'Inseguro',mastered:'Dominado'};
+const notebookLabels={critical:'Crítico',attention:'Atenção',unsure:'Inseguro',first:'Primeiro contato',help:'Em aprendizagem',mastered:'Dominado'};
 let notebookFilter='active',notebookSubject='';
 
 function notebookInit(){
@@ -48,12 +48,12 @@ function notebookProgress(attempts){
   if(a.bad){
    if(safeDays.size>=3)cycleErrors=0;
    safeDays.clear();misses++;
-   if(!a.ok)cycleErrors++;
-   if(a.guess)guesses++;
+   if(!a.study&&!a.ok)cycleErrors++;
+   if(!a.study&&a.guess)guesses++;
   }else safeDays.add(a.date);
  }
  const safeAfter=safeDays.size,needs=!!problem&&safeAfter<3;
- const status=!needs?'mastered':cycleErrors>=2?'critical':problem.ok?'unsure':'attention';
+ const status=!needs?'mastered':cycleErrors>=2?'critical':problem.study|| (problem.ok?'unsure':'attention');
  // As datas partem da falha mais recente. Uma resposta atrasada nunca gera uma segunda cobrança no mesmo dia.
  let reviewDue;
  if(last){
@@ -186,6 +186,7 @@ function notebookTip(r,q){
  return macetes.find(m=>m[2]===r.topic&&+n<71)?.[1]||notebookTips[n]||'Cubra o gabarito e explique qual palavra do enunciado decide a resposta.';
 }
 function notebookResult(a){
+ if(a.study)return guideLabel(a)+(a.ok?' · acertou':' · errou');
  return a.blank?'Em branco':!a.ok?(a.guess?'Erro com chute':'Erro'):a.guess?'Acerto com chute ou consulta':'Acerto sem chute';
 }
 function notebookSave(field){
@@ -217,11 +218,11 @@ function notebookRows(snap){
 }
 function notebookCard(r,idx,printing=false){
  const misses=r.attempts.filter(a=>a.bad).reverse(),note=s.notebookNotes?.[r.key]||'';
- const progress=Math.min(3,r.safeAfter),errors=misses.filter(a=>!a.ok).length;
+ const progress=Math.min(3,r.safeAfter),errors=misses.filter(a=>!a.study&&!a.ok).length,studying=misses.filter(a=>a.study).length;
  const due=!r.needs?'Arquivado':!r.eligible?'Fora da fila':r.reviewDue===today()?'Revisar hoje':r.reviewDue<today()?'Atrasado desde '+fmt(r.reviewDue):'Revisar em '+fmt(r.reviewDue);
  const label=notebookLabels[r.status];
  const heading=`<div class="nb-title"><small>${esc(r.subject)}</small><strong>${esc(r.title)}</strong></div>
-  <div class="nb-summary"><span class="nb-status">${label}</span><span>${errors} ${errors===1?'erro':'erros'} · ${r.guesses} ${r.guesses===1?'chute':'chutes'}</span></div>
+  <div class="nb-summary"><span class="nb-status">${label}</span><span>${errors} ${errors===1?'erro':'erros'} · ${r.guesses} ${r.guesses===1?'chute':'chutes'}${studying?' · '+studying+' em estudo':''}</span></div>
   <div class="nb-progress"><span>${due}</span><span>${progress}/3 dias sem chute</span><progress value="${progress}" max="3" aria-label="Dias com acerto sem chute"></progress></div>`;
  const history=r.attempts.slice(r.attempts.findIndex(a=>a.bad)).map(a=>`<span class="${a.bad?'nb-bad':''}">${fmt(a.date)} · ${notebookResult(a)}</span>`).join('');
  const corrections=misses.map(a=>'<section class="nb-correction">'+notebookCorrection(r,a,idx)+'</section>');
@@ -230,7 +231,7 @@ function notebookCard(r,idx,printing=false){
   <summary>${heading}</summary>
   <div class="nb-body">
    ${corrections[0]}
-   <label>Por que errei?<textarea rows="2" maxlength="600" placeholder="Anote o que te confundiu neste assunto…" data-concept="${esc(r.key)}" onchange="notebookSave(this)">${esc(note)}</textarea><small aria-live="polite">Salva ao sair do campo</small></label>
+   <label>O que preciso lembrar?<textarea rows="2" maxlength="600" placeholder="Anote o que te confundiu neste assunto…" data-concept="${esc(r.key)}" onchange="notebookSave(this)">${esc(note)}</textarea><small aria-live="polite">Salva ao sair do campo</small></label>
    <h3>Histórico do assunto</h3><div class="nb-history">${history}</div>
    ${misses.length>1?'<details class="nb-older"><summary>Ver correções anteriores ('+(misses.length-1)+')</summary>'+corrections.slice(1).join('')+'</details>':''}
   </div>
@@ -289,7 +290,7 @@ function notebookPanel(){
   <div class="rv-between rv-filter"><h2>Assuntos</h2><label>Matéria <select onchange="notebookSubject=this.value;render()"><option value="">Todas</option>${subjects.map(name=>`<option ${notebookSubject===name?'selected':''}>${esc(name)}</option>`).join('')}</select></label></div>
   <div class="nb-tabs" role="group" aria-label="Filtrar assuntos">${tabs}</div>
   <details class="nb-help"><summary>Como funciona a revisão?</summary>
-   <p>Um erro coloca o assunto em Atenção. Dois erros no mesmo ciclo tornam o assunto Crítico. Um acerto com chute ou consulta fica Inseguro, salvo se o assunto já estiver crítico.</p>
+   <p>Primeiro contato e respostas com ajuda voltam para revisão sem pesar como erro no desempenho. Um erro sem ajuda coloca o assunto em Atenção. Dois erros no mesmo ciclo tornam o assunto Crítico. Um acerto com chute ou consulta fica Inseguro, salvo se o assunto já estiver crítico.</p>
    <p>Revisões previstas para 1, 3 e 7 dias após a última falha. Três acertos seguidos sem chute em dias diferentes arquivam o assunto em Dominado. Há uma revisão de manutenção no 15º dia. Um novo erro ou chute reinicia a sequência.</p>
    <p>Abra um assunto para ver a resposta e anotar o que te confundiu. O treino prioriza enunciados inéditos do mesmo assunto. Se acabarem, usa questões anteriores. Os filtros valem para a leitura e a impressão. O treino considera todas as matérias.</p>
   </details>

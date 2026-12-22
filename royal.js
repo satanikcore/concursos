@@ -172,7 +172,7 @@ function top5ScorePanel(list,latest){
  return '<section class="card studio-panel"><h2>Nota ponderada · edital 001/2026</h2><div class="metric">'+top5Fmt(v.score)+' / 10</div><p>'+top5Fmt(v.safe)+' pontos em acertos seguros · '+(v.score>=6?'atingiu o mínimo de 6,00':'abaixo do mínimo de 6,00')+' · meta de treino: 9,00+</p>'+v.rows.map(r=>'<div class="item"><strong>'+r.label+' · '+r.ok+'/'+r.n+' · '+top5Fmt(r.points)+'/'+top5Fmt(r.n*r.w/100)+'</strong><progress max="'+r.n+'" value="'+r.ok+'"></progress><small>'+r.safe+' seguros</small></div>').join('')+'<small>Nota de treino, não previsão de classificação. <a href="https://concursos.furb.br/informacoes/581" target="_blank" rel="noopener">Edital, item 7.1</a></small></section>';
 }
 function top5DailyTargets(){
- const d=today(),capacity=cap(d),recent=(s.quizAttempts||[]).filter(a=>a.date>=add(d,-7)&&a.date<d),rate=recent.length?recent.filter(a=>a.ok&&!a.guess).length/recent.length:null;
+ const d=today(),capacity=cap(d),recent=(s.quizAttempts||[]).filter(a=>!a.study&&a.date>=add(d,-7)&&a.date<d),rate=recent.length?recent.filter(a=>a.ok&&!a.guess).length/recent.length:null;
  const simDay=[3,6].includes(splitDay(d));
  let total=capacity<=0?0:Math.min(60,Math.max(5,Math.round(capacity/5/5)*5));
  if(rate!==null&&rate<.65)total=Math.max(capacity?5:0,Math.floor(total*.8/5)*5);
@@ -234,7 +234,7 @@ function top5ExamResults(token,list,latest){
  const groups=(e.kind==='full'||e.kind==='retention')?top5Rules.filter(([g])=>e.kind==='full'||list.some(q=>splitGroup(q.topic)===g)).map(([g,label])=>[g,label]):e.kind==='pl'?[['pt','Português'],['leg','Legislação']]:[['esp','Conhecimentos Específicos']];
  const stats=groups.map(([key,label])=>{const qs=list.filter(q=>splitGroup(q.topic)===key),a=qs.filter(q=>latest.get(q.id)?.ok).length,b=qs.filter(q=>{const x=latest.get(q.id);return x?.ok&&!x.guess}).length;return '<div class="item"><strong>'+label+' · '+a+'/'+qs.length+' · '+pct(a,qs.length)+'</strong><progress max="'+(qs.length||1)+'" value="'+a+'"></progress><small>'+b+' acertos seguros</small></div>'}).join('');
  const diagnose=Object.entries(examReasons).map(([code,r])=>{const qs=weak.filter(q=>latest.get(q.id)?.errorKind===code);if(!qs.length)return '';const topics=[...new Set(qs.map(q=>groupTitle(questionGroup({...q,id:q.originalId||q.id}))))];return '<div class="item"><strong>'+esc(r.label)+' · '+qs.length+'</strong><p>'+esc(r.action)+'</p><small>'+esc(topics.join(' · '))+'</small></div>'}).join('');
- return (e.kind==='full'?top5ScorePanel(list,latest):'')+heading(e.kind==='retention'?'Correção do teste':'Resultado do simulado',splitLabel(e.kind)+(e.general?' · Geral':'')+' · '+fmt(e.date))+'<div class="card"><div class="metric">'+correct+'/'+list.length+' · '+pct(correct,list.length)+'</div><p>'+safe+' acertos seguros · '+wrong+' erros · '+blank+' em branco · '+guesses+' chutes (certos ou errados)</p>'+stats+'<div class="line"><button onclick="go(\'Simulados\')">Voltar aos simulados</button><button onclick="examFlashcards(\'Todos\')">Questões dos erros e chutes</button></div></div><div class="card"><h2>Diagnóstico e plano de recuperação</h2><p>'+classified+'/'+weak.length+' erros ou chutes classificados. Escolha o motivo em cada questão para direcionar a revisão.</p>'+ (diagnose||'<small>'+(!weak.length?'Nenhum erro ou chute nesta prova.':'Classifique os erros abaixo para montar o plano.')+'</small>')+'</div><div class="card"><h2>Correção das questões</h2>'+list.map(q=>{const a=latest.get(q.id),reason=examReasons[a.errorKind],problem=!a.ok||a.guess,summary=a.blank?'Em branco':a.ok?(a.guess?'Acerto por chute':'Acerto seguro'):'Erro'+(a.guess?' por chute':'');return '<details class="exam-correction" '+(q.id===firstUnclassified?.id?'open':'')+'><summary>Questão '+q.n+' · <strong class="'+(a.ok&&!a.guess?'exam-ok':'exam-warn')+'">'+summary+'</strong> · '+esc(a.choice||'—')+' → '+esc(q.key)+(reason?' · '+esc(reason.label):'')+'</summary><p><strong>'+esc(revisionGroupTitle(revisionGroup({...q,id:q.originalId||q.id})))+'</strong></p><p>'+esc(q.stem)+'</p>'+q.options.map((o,i)=>{const letter=String.fromCharCode(65+i);return '<p class="'+(letter===q.key?'exam-ok':letter===a.choice?'exam-warn':'')+'">'+letter+' · '+esc(o)+'</p>'}).join('')+feedbackLesson(q)+(problem?'<label>Motivo do erro / chute<select data-token="'+esc(token)+'" data-n="'+q.n+'" onchange="examClassify(this.dataset.token,Number(this.dataset.n),this.value)"><option value="">Classificar depois</option>'+Object.entries(examReasons).map(([code,r])=>'<option value="'+code+'" '+(a.errorKind===code?'selected':'')+'>'+esc(r.label)+'</option>').join('')+'</select></label>'+(reason?'<p>'+esc(reason.action)+'</p><div class="line">'+examRemedy(q,a.errorKind)+'</div>':''):'')+'</details>'}).join('')+'</div>'
+ return (e.kind==='full'?top5ScorePanel(list,latest):'')+heading(e.kind==='retention'?'Correção do teste':'Resultado do simulado',splitLabel(e.kind)+(e.general?' · Geral':'')+' · '+fmt(e.date))+'<div class="card"><div class="metric">'+correct+'/'+list.length+' · '+pct(correct,list.length)+'</div><p>'+safe+' acertos seguros · '+wrong+' erros · '+blank+' em branco · '+guesses+' chutes (certos ou errados)</p>'+stats+'<div class="line"><button onclick="go(\'Simulados\')">Voltar aos simulados</button><button onclick="examFlashcards(\'Todos\')">Questões dos erros e chutes</button></div></div><div class="card"><h2>Diagnóstico e plano de recuperação</h2><p>'+classified+'/'+weak.length+' erros ou chutes classificados. Escolha o motivo em cada questão para direcionar a revisão.</p>'+ (diagnose||'<small>'+(!weak.length?'Nenhum erro ou chute nesta prova.':'Classifique os erros abaixo para montar o plano.')+'</small>')+'</div><div class="card"><h2>Correção das questões</h2>'+list.map(q=>{const a=latest.get(q.id),reason=examReasons[a.errorKind],problem=!a.ok||a.guess,summary=a.blank?'Em branco':a.ok?(a.guess?'Acerto por chute':'Acerto seguro'):'Erro'+(a.guess?' por chute':'');return '<details class="exam-correction" '+(q.id===firstUnclassified?.id?'open':'')+'><summary>Questão '+q.n+' · <strong class="'+(a.ok&&!a.guess?'exam-ok':'exam-warn')+'">'+summary+'</strong> · '+esc(a.choice||'—')+' → '+esc(q.key)+(reason?' · '+esc(reason.label):'')+'</summary><p><strong>'+esc(revisionGroupTitle(revisionGroup({...q,id:q.originalId||q.id})))+'</strong></p><p>'+esc(q.stem)+'</p>'+guideReview(q,a)+(problem?'<label>Motivo do erro / chute<select data-token="'+esc(token)+'" data-n="'+q.n+'" onchange="examClassify(this.dataset.token,Number(this.dataset.n),this.value)"><option value="">Classificar depois</option>'+Object.entries(examReasons).map(([code,r])=>'<option value="'+code+'" '+(a.errorKind===code?'selected':'')+'>'+esc(r.label)+'</option>').join('')+'</select></label>'+(reason?'<p>'+esc(reason.action)+'</p><div class="line">'+examRemedy(q,a.errorKind)+'</div>':''):'')+'</details>'}).join('')+'</div>'
 }
 function top5Replan(silent=false){
  if(!top5Active())return top5OldReplan(silent);
@@ -343,7 +343,7 @@ function strategyRanking(){
  const h=strategyHistory(),d=today(),finishedToday=new Set(Object.values(s.strategySessions||{}).filter(x=>x.done&&x.finished===d).map(x=>x.topic));
  return s.topics.filter(t=>strategyTopicOK(t.id)).map(t=>{
    const group=splitGroup(t.id),e=strategyEvidenceFor(t.id),attempts=h.byTopic.get(t.id)||[];
-   const latest=new Map();for(const a of attempts)latest.set(a.baseQuestion,a);
+   const latest=new Map();for(const a of attempts)if(!a.study)latest.set(a.baseQuestion,a);
    const sample=[...latest.values()].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,12),safe=sample.filter(a=>a.ok&&!a.guess).length,bad=sample.length-safe;
    const pool=strategyPool(t.id),fresh=pool.filter(q=>!h.byBase.has(q.id)).length,weight=group==='esp'?25:15;
    const unknown=!sample.length,rate=sample.length?safe/sample.length:null,weak=unknown?.65:1-rate;
@@ -393,9 +393,9 @@ function strategyComplete(id,result){
 function strategyAdvance(id){
  const g=s.strategySessions?.[id];if(!g||g.done)return;
  const current=g.stages.at(-1),p=revisionProgress(current.token);if(!p.total||p.done!==p.total)return;
- const rate=p.safe/p.total;
+ const rate=p.total>p.study?p.safe/(p.total-p.study):0;
  if(current.phase==='diagnostico'){
-  if(rate<.8&&strategyMakeStage(id,'aprendizagem',Math.min(8,Math.max(1,Math.floor(strategyPool(g.topic).length/3)))))return;
+  if((rate<.8||p.study)&&strategyMakeStage(id,'aprendizagem',Math.min(8,Math.max(1,Math.floor(strategyPool(g.topic).length/3)))))return;
   if(strategyMakeStage(id,'fixacao',5,true))return;
   strategyComplete(id,'amostra limitada');return;
  }
@@ -409,8 +409,8 @@ function strategyEnd(token,scope,latest){
  const b=s.revisionBatches?.[token],g=b?.guided&&s.strategySessions?.[b.guided.id];if(!g)return null;
  const p=revisionProgress(token),phase=b.guided.phase;
  if(scope.length!==b.items.length)return '<section class="card"><h2>Banco necessário para retomar</h2><p>As respostas continuam salvas. Importe o banco original.</p><button onclick="go(\'Cobertura\')">Conferir banco</button></section>';
- const id=b.guided.id,rate=p.total?p.safe/p.total:0;
- return '<section class="card studio-panel"><h2>'+strategyStageName(phase)+' concluída</h2><div class="metric">'+p.safe+'/'+p.total+' seguros</div><p>'+esc(topic(g.topic)?.name||g.topic)+'</p><p>'+(phase==='diagnostico'?(rate>=.8?'Bom diagnóstico. Testaremos com outras questões.':'Vamos aprender pelos erros, sem leitura obrigatória.'):phase==='aprendizagem'?'Agora teste se consegue aplicar o conceito em questões inéditas.':p.total>=5&&rate>=.9?'Avance provisoriamente. A revisão vai confirmar a retenção.':'Amostra pequena ou erros ainda presentes: volte ao assunto na revisão, sem ficar preso nele.')+'</p><div class="line">'+(!g.done&&g.stages.at(-1)?.token===token?'<button class="primary" data-id="'+esc(id)+'" onclick="strategyAdvance(this.dataset.id)">'+(phase==='fixacao'?'Concluir e avançar':'Próxima etapa')+'</button><button data-id="'+esc(id)+'" onclick="strategyComplete(this.dataset.id,\'revisar\')">Avançar e revisar depois</button>':'<button onclick="go(\'Início\')">Voltar ao plano</button>')+'</div></section>';
+ const id=b.guided.id,rate=p.total>p.study?p.safe/(p.total-p.study):0;
+ return '<section class="card studio-panel"><h2>'+strategyStageName(phase)+' concluída</h2><div class="metric">'+guideRatio(p)+'</div><small>Acertos seguros e tentativas de estudo</small><p>'+esc(topic(g.topic)?.name||g.topic)+'</p><p>'+(phase==='diagnostico'?(rate>=.8&&!p.study?'Bom diagnóstico. Testaremos com outras questões.':'Vamos aprender pelos erros, sem leitura obrigatória.'):phase==='aprendizagem'?'Agora teste se consegue aplicar o conceito em questões inéditas.':p.total>=5&&rate>=.9?'Avance provisoriamente. A revisão vai confirmar a retenção.':'Amostra pequena ou erros ainda presentes: volte ao assunto na revisão, sem ficar preso nele.')+'</p><div class="line">'+(!g.done&&g.stages.at(-1)?.token===token?'<button class="primary" data-id="'+esc(id)+'" onclick="strategyAdvance(this.dataset.id)">'+(phase==='fixacao'?'Concluir e avançar':'Próxima etapa')+'</button><button data-id="'+esc(id)+'" onclick="strategyComplete(this.dataset.id,\'revisar\')">Avançar e revisar depois</button>':'<button onclick="go(\'Início\')">Voltar ao plano</button>')+'</div></section>';
 }
 // O prazo vem de uma tentativa ou de um estudo confirmado com data.
 // A quantidade de questões inéditas não altera o intervalo.
@@ -543,7 +543,7 @@ function reviewSetSize(size){
 function reviewDailyCard(daily,home=false){
  const {done,total,token,safe}=daily,complete=total>0&&done===total;
  const title=complete?'Revisão de hoje concluída':total?'Revisão de hoje':'Revisão em dia';
- const subtitle=complete?`${safe} de ${total} acertos sem chute. O restante é opcional por hoje.`
+ const subtitle=complete?`${daily.study?guideRatio(daily)+' · acertos seguros e estudo':safe+' de '+total+' acertos sem chute'}. O restante é opcional por hoje.`
   :token?'Continue de onde parou. Seu bloco já está salvo.'
   :total?'Erros e chutes com revisão pendente têm prioridade.':'Nenhuma questão pendente no bloco de hoje.';
  const size=!token&&total?`<label class="rv-size">Até <select aria-label="Limite de questões por dia" onchange="reviewSetSize(this.value)">${[10,15,20].map(n=>`<option ${n===reviewLimit()?'selected':''}>${n}</option>`).join('')}</select> questões</label>`:'';
@@ -569,7 +569,7 @@ function reviewResume(){
 function reviewTopicLine(r,kind,ctx){
  const available=kind==='fresh',key=available?'fresh:'+r.key:r.key;
  const token=revisionExisting(key),p=token&&revisionProgress(token);
- const problem=r.problem?(r.problem.guess?'Chute':r.problem.blank?'Em branco':'Erro')+' em '+fmt(r.problem.date):'';
+ const problem=r.problem?(r.problem.study?guideLabel(r.problem):r.problem.guess?'Chute':r.problem.blank?'Em branco':'Erro')+' em '+fmt(r.problem.date):'';
  const age=r.reviewDue?ageDays(r.reviewDue):0;
  const note=available?`${r.pool.length} ${r.pool.length===1?'questão inédita':'questões inéditas'}`
   :kind==='late'?`${age} dia${age===1?'':'s'} de atraso${problem?' · '+problem:''}`
@@ -631,8 +631,8 @@ function strategyRankingPanel(){
 }
 function strategyProgressPanel(){
  const entries=Object.entries(s.baseSimulations||{}).filter(([k,e])=>e.kind==='full').sort((a,b)=>a[0].localeCompare(b[0])).map(([k])=>{const list=baseQuizList(k);return top5Score(list,examAttempts(k,list))}).filter(v=>v.valid),a=entries.at(-2),b=entries.at(-1),h=strategyHistory();
- const groups=top5Rules.map(([g,label,n,w])=>{const rows=[...h.byTopic].filter(([tid])=>splitGroup(tid)===g).flatMap(([tid,ar])=>ar),last=new Map();for(const x of rows)last.set(x.baseQuestion,x);const unique=[...last.values()],safe=unique.filter(x=>x.ok&&!x.guess).length;return {g,label,n,w,total:unique.length,safe}});
- return '<section class="card studio-panel"><h2>Evolução em pontos</h2>'+(b?'<div class="metric">'+top5Fmt(b.score)+'/10</div><p>'+(a?'Variação entre os dois últimos simulados completos: '+(b.score-a.score>=0?'+':'')+top5Fmt(b.score-a.score):'Primeiro simulado completo: referência inicial')+'</p>':'<p>Finalize dois simulados completos para medir pontos recuperados. O estudo abaixo é separado da nota oficial.</p>')+groups.map(r=>{const final=b?.rows.find(x=>x.g===r.g),prev=a?.rows.find(x=>x.g===r.g),delta=final&&prev?final.points-prev.points:null;return '<div class="item"><strong>'+r.label+'</strong><p><small>'+r.safe+'/'+r.total+' questões distintas com último acerto seguro'+(final?' · '+top5Fmt(final.points)+'/'+top5Fmt(r.n*r.w/100)+' no último simulado':'')+(delta!==null?' · '+(delta>=0?'+':'')+top5Fmt(delta)+' ponto(s) vs. anterior':'')+'</small></p><progress value="'+r.safe+'" max="'+(r.total||1)+'"></progress></div>'}).join('')+'<small>Acerto seguro não é previsão de nota; a comparação em pontos usa apenas provas completas, com as mesmas proporções.</small></section>';
+ const groups=top5Rules.map(([g,label,n,w])=>{const rows=[...h.byTopic].filter(([tid])=>splitGroup(tid)===g).flatMap(([tid,ar])=>ar),last=new Map();for(const x of rows)if(!x.study)last.set(x.baseQuestion,x);const unique=[...last.values()],safe=unique.filter(x=>x.ok&&!x.guess).length;return {g,label,n,w,total:unique.length,safe}});
+ return guideReport()+'<section class="card studio-panel"><h2>Evolução em pontos</h2>'+(b?'<div class="metric">'+top5Fmt(b.score)+'/10</div><p>'+(a?'Variação entre os dois últimos simulados completos: '+(b.score-a.score>=0?'+':'')+top5Fmt(b.score-a.score):'Primeiro simulado completo: referência inicial')+'</p>':'<p>Finalize dois simulados completos para medir pontos recuperados. O estudo abaixo é separado da nota oficial.</p>')+groups.map(r=>{const final=b?.rows.find(x=>x.g===r.g),prev=a?.rows.find(x=>x.g===r.g),delta=final&&prev?final.points-prev.points:null;return '<div class="item"><strong>'+r.label+'</strong><p><small>'+r.safe+'/'+r.total+' questões distintas com último acerto seguro'+(final?' · '+top5Fmt(final.points)+'/'+top5Fmt(r.n*r.w/100)+' no último simulado':'')+(delta!==null?' · '+(delta>=0?'+':'')+top5Fmt(delta)+' ponto(s) vs. anterior':'')+'</small></p><progress value="'+r.safe+'" max="'+(r.total||1)+'"></progress></div>'}).join('')+'<small>Acerto seguro não é previsão de nota; a comparação em pontos usa apenas provas completas, com as mesmas proporções.</small></section>';
 }
 function strategyHome(){
  const d=today(),goals=top5DailyTargets(),dly=revisionDailyStatus(),active=strategyActiveSession(),rank=strategyRanking(),next=strategyNext(null,goals,rank),left=Math.round((new Date(exam+'T12:00:00')-new Date(d+'T12:00:00'))/86400000),slot=splitDay(d)===3?1:splitDay(d)===6?2:0,sim=slot&&top5SimEntries().find(([k,e])=>e.slot===slot),simPending=slot&&(!sim||!examProgress(sim[0]).finished),dailyDone=sum(goals.rows,'done');
@@ -648,7 +648,7 @@ function strategyLegacyCards(){
 
 function strategyInstall(){
  const oldSnap=revisionSnapshot,oldRevEnd=revisionEnd,oldGroup=revisionGroupTitle,oldScope=revisionScope,oldAvailable=top5Available,oldSplitSource=splitExamSource,oldSplitPool=splitPool,oldBlocks=quizDailyBlocks,oldTaskRows=taskRows,oldHint=hintPanel,oldCheat=cheatForQuiz,oldTime=setDailyTime,oldCoach=coachPanel,oldSchedule=splitSchedulePanel,oldReplan=replan,oldTrain=top5Train;
- revisionGroupTitle=g=>g==='notebook'?'Refazer meus erros':g?.startsWith('fresh:')?'Prática · '+oldGroup(g.slice(6)):typeof g==='string'&&g.startsWith('strategy-')?'Estudo guiado · '+(topic(g.slice(9))?.name||'Assunto'):oldGroup(g);
+ revisionGroupTitle=g=>g==='guide-check'?'Verificação imediata':g==='notebook'?'Refazer meus erros':g?.startsWith('fresh:')?'Prática · '+oldGroup(g.slice(6)):typeof g==='string'&&g.startsWith('strategy-')?'Estudo guiado · '+(topic(g.slice(9))?.name||'Assunto'):oldGroup(g);
  revisionSnapshot=()=>strategyRevisionSnapshot(oldSnap);
  revisionSelection=strategyRevisionSelection;
  revisionUrgency=r=>r.overdue;
@@ -687,7 +687,7 @@ const retentionPapers=[
  {date:'2027-01-17',name:'Prefeitura de Blumenau · Agente Administrativo (2025)',n:40,note:'Processo seletivo de nível médio; Português e administração.',paper:'https://www.qconcursos.com/questoes-de-concursos/provas/furb-2025-prefeitura-de-blumenau-sc-agente-administrativo',key:'https://concursos.furb.br/informacoes/489'}
 ];
 function retentionEntries(){return Object.entries(s.baseSimulations||{}).filter(([,e])=>e.kind==='retention')}
-function retentionStats(attempts){const total=attempts.length,correct=attempts.filter(a=>a.ok).length,safe=attempts.filter(a=>a.ok&&!a.guess&&!a.blank).length;return {total,correct,safe}}
+function retentionStats(attempts){attempts=attempts.filter(a=>!a.study);const total=attempts.length,correct=attempts.filter(a=>a.ok).length,safe=attempts.filter(a=>a.ok&&!a.guess&&!a.blank).length;return {total,correct,safe}}
 function retentionResult(token){
  const e=s.baseSimulations?.[token];if(e?.kind!=='retention')return null;
  const ids=new Set(e.ids.map(id=>'personal-'+token+'-'+id)),latest=new Map((s.quizAttempts||[]).filter(a=>ids.has(a.id)).map(a=>[a.id,a]));

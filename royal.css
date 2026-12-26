@@ -243,3 +243,24 @@ body.focus-mode aside.studio-sidebar,body.focus-mode #mobile{display:none}body.f
  .gd-test button,.gd-steps button{width:100%}
  .gd-stats>div{font-size:.78rem}
 }
+
+/* TOP 5 · meta ponderada */
+.final-goal.card{border-color:#58356f;background:linear-gradient(115deg,#221332,#131323 78%);margin-bottom:16px}
+.final-goal-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 17px}
+.final-goal-metrics>div{border:1px solid #48305c;border-radius:11px;background:#171122;padding:13px;display:flex;flex-direction:column;min-width:0;gap:4px}
+.final-goal-metrics strong{font-size:clamp(1.2rem,2.2vw,1.85rem);letter-spacing:-.045em;color:#e4c0ff;line-height:1.18;font-variant-numeric:tabular-nums}
+.final-goal-metrics small{color:var(--muted)}
+.final-goal-weeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}
+.final-goal-week{padding:10px;border:1px solid #382a48;border-radius:9px;display:flex;flex-direction:column;gap:3px;font-size:.82rem;min-width:0;background:#15101e}
+.final-goal-week.current{border-color:#b775db;background:#2d1740}
+.final-goal-week strong{font-size:1.15rem;color:#e8ccff;font-variant-numeric:tabular-nums}
+.final-goal-week span{font-size:.72rem;color:var(--muted)}
+.final-goal-week span.studio-good{color:#9ae6c0}
+.final-goal-summary{margin:16px 0 9px;font-size:.86rem;color:var(--muted)}
+.final-goal-summary strong{color:var(--text)}
+.final-goal details{border-top:1px solid #4a315c;padding:10px 0;margin-top:8px}
+.final-goal summary{cursor:pointer}
+.final-goal-subject{padding:10px 0;border-bottom:1px solid #3b2b4b}
+.final-goal-subject button{min-height:34px;font-size:.8rem;padding:7px 11px}
+.final-goal>small:last-child{display:block;color:var(--muted);font-size:.76rem;line-height:1.5;margin-top:10px}
+@media(max-width:540px){.final-goal-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.final-goal-metrics>div:first-child{grid-column:1/-1}.final-goal-metrics>div{padding:10px}.final-goal-metrics strong{font-size:1.45rem}.final-goal-weeks{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.final-goal .studio-panel-foot button{flex:1;white-space:normal}.final-goal .line.between{gap:6px;flex-wrap:wrap}}

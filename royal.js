@@ -143,6 +143,35 @@ function studioSettings(){
 
 /* Operação TOP 5 — 20/12/2026 a 23/01/2027. Utiliza o histórico e o banco existentes. */
 const top5Rules=[['pt','Português',10,15],['rlm','Raciocínio lógico',5,15],['leg','Legislação municipal',10,15],['esp','Conhecimentos específicos',25,25]];
+const finalGoal={min:9.30,stretch:9.50,targets:{pt:9,rlm:4,leg:9,esp:24},share:{pt:.10,rlm:.05,leg:.25,esp:.60},milestones:[['2027-01-03',7.00],['2027-01-10',8.00],['2027-01-17',8.80],['2027-01-23',9.30]]};
+function finalGap(goal,score){return Math.max(0,Math.round((goal-score)*100)/100)}
+function finalFullResults(){
+ return Object.entries(s.baseSimulations||{}).filter(([,e])=>e.kind==='full').map(([token,e])=>{
+  const list=baseQuizList(token),attempts=examAttempts(token,list),v=top5Score(list,attempts);
+  return {...v,token,date:[...attempts.values()].map(a=>a.date||e.date).sort().at(-1)||e.date,fresh:Number.isInteger(e.freshCount)?e.freshCount:null};
+ }).filter(v=>v.valid).sort((a,b)=>a.date.localeCompare(b.date)||a.token.localeCompare(b.token,undefined,{numeric:true}));
+}
+function finalMilestone(d=today()){return finalGoal.milestones.find(([date])=>date>=d)||finalGoal.milestones.at(-1)}
+function finalAllocate(total){
+ const exact=top5Rules.map(([g])=>total*finalGoal.share[g]),n=exact.map(Math.floor);
+ const order=[0,1,2,3].sort((a,b)=>(exact[b]-n[b])-(exact[a]-n[a])||finalGoal.share[top5Rules[b][0]]-finalGoal.share[top5Rules[a][0]]);
+ const remaining=total-n.reduce((x,y)=>x+y,0);
+ for(let i=0;i<remaining;i++)n[order[i]]++;
+ return n;
+}
+function finalDiagnostic(){
+ const pending=Object.entries(s.baseSimulations||{}).filter(([,e])=>e.kind==='full').sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true})).find(([k])=>!examProgress(k).finished);
+ if(pending){baseOpenQuiz(pending[0]);return}
+ const entries=top5SimEntries(),slot=[1,2].find(v=>!entries.some(([,e])=>e.slot===v));if(slot){top5Full(slot);return}go('Simulados');
+}
+function finalGoalPanel(){
+ const records=finalFullResults(),last=records.at(-1),recent=records.slice(-3),[due,weekly]=finalMilestone(),streak=recent.filter(v=>v.safe>=finalGoal.min-1e-8&&v.fresh===50).length;
+ const rows=top5Rules.map(([g,label,n,w])=>{const found=last?.rows.find(r=>r.g===g),target=finalGoal.targets[g];return {g,label,n,w,target,found,gap:found?finalGap(target*w/100,found.safe*w/100):null}}).sort((a,b)=>(b.gap??0)-(a.gap??0)||finalGoal.share[b.g]-finalGoal.share[a.g]);
+ const goalRows=rows.map(r=>'<div class="final-goal-subject"><div class="line between"><strong>'+esc(r.label)+'</strong><span class="tag">Meta '+r.target+'/'+r.n+'</span></div><progress max="'+r.n+'" value="'+(r.found?.safe||0)+'" aria-label="Acertos seguros em '+esc(r.label)+'"></progress><div class="line between"><small>'+(r.found?r.found.safe+'/'+r.n+' seguros · '+top5Fmt(r.gap)+' ponto(s) a recuperar':'Ainda sem diagnóstico completo')+'</small><button data-g="'+r.g+'" onclick="strategyStart(this.dataset.g)">Praticar</button></div></div>').join('');
+ const milestones=finalGoal.milestones.map(([date,goal])=>{const achieved=records.filter(v=>v.date<=date).some(v=>v.safe>=goal-1e-8),current=date===due;return '<div class="final-goal-week '+(current?'current':'')+'"><small>'+fmt(date)+'</small><strong>'+top5Fmt(goal)+'</strong><span class="'+(achieved?'studio-good':'')+'">'+(achieved?'Atingida':date<today()?'Prazo passou':current?'Meta atual':'Próxima')+'</span></div>'}).join('');
+ const history=recent.length?recent.map(v=>'<div class="item line between"><div><strong>'+fmt(v.date)+' · '+top5Fmt(v.score)+'/10</strong><br><small>'+top5Fmt(v.safe)+' seguros · '+(v.fresh===null?'ineditismo não registrado':v.fresh+'/50 não registradas como vistas na geração')+'</small></div><button data-token="'+esc(v.token)+'" onclick="baseOpenQuiz(this.dataset.token)">Resultado</button></div>').join(''):'<p class="muted">Nenhum simulado completo finalizado. A primeira prova de 50 questões será a referência.</p>';
+ return '<section class="card studio-panel final-goal" id="final-goal"><div class="studio-section-head"><div><h2>Operação TOP 5 · reta final</h2><small>Meta de treino ponderada · edital 001/2026</small></div><span class="tag">24/01</span></div><div class="final-goal-metrics"><div><small>Objetivo</small><strong>9,30–9,50</strong><small>de 10 pontos</small></div><div><small>Último simulado</small><strong>'+(last?top5Fmt(last.score):'—')+'</strong><small>'+(last?top5Fmt(last.safe)+' sem chute':'Faça o diagnóstico')+'</small></div><div><small>Faltam para 9,30</small><strong>'+(last?top5Fmt(finalGap(finalGoal.min,last.safe)):'—')+'</strong><small>em pontos seguros</small></div></div><div class="line between"><strong>Meta até '+fmt(due)+': '+top5Fmt(weekly)+'</strong><small>Meta intermediária, não previsão</small></div><progress max="10" value="'+(last?last.safe:0)+'"></progress><div class="final-goal-weeks">'+milestones+'</div><div class="studio-panel-foot"><button class="primary" onclick="finalDiagnostic()">'+(last?'Abrir próximo simulado':'Fazer diagnóstico de 50 questões')+'</button><button onclick="go(\'Simulados\')">Simulados e histórico</button></div><p class="final-goal-summary"><strong>24/25</strong> Específicos · <strong>9/10</strong> Legislação · <strong>9/10</strong> Português · <strong>4/5</strong> RLM</p><details><summary><strong>Metas e lacunas por matéria</strong></summary><small>46 acertos de referência = 9,30. Ordem abaixo prioriza os pontos seguros que faltam.</small>'+goalRows+'</details><details><summary><strong>Consistência: '+streak+'/3 últimos simulados com 9,30 seguros e 50 questões não registradas como vistas na geração</strong></summary>'+history+'<small>Questões repetidas ou ineditismo não registrado não contam para este indicador. A dificuldade do banco pode diferir da prova; isso não estima chance de aprovação.</small></details><small>9,30–9,50 é um alvo de preparação, não uma nota de corte confirmada. Sem dados de classificação futuros não existe garantia de 80% de aprovação.</small></section>';
+}
 function top5Active(d=today()){return d>='2026-12-20'&&d<exam}
 function top5Fmt(n){return n.toFixed(2).replace('.',',')}
 function top5Week(){return today()==='2026-12-20'?'2026-12-21':baseWeek()}
@@ -153,13 +182,28 @@ function top5Full(slot){
  const existing=top5SimEntries().find(([k,e])=>e.slot===slot);
  if(existing){baseOpenQuiz(existing[0]);return}
  if(!top5Active())return;
- const pool=top5Available(),h=bankHistory(),chosen=[],missing=[];
- for(const [g,label,n] of top5Rules){const part=splitTake(pool.filter(q=>splitGroup(q.topic)===g),n,h);if(part.length!==n)missing.push(label+': '+part.length+'/'+n);chosen.push(...part)}
+ const pool=top5Available(),h=bankHistory(),chosen=[],missing=[],seen=new Set(h.keys());let freshCount=0;
+ for(const a of s.quizAttempts||[])seen.add(a.baseQuestion||originalQuestion(a.id));
+ for(const e of Object.values(s.baseSimulations||{}))for(const id of e.ids||[])seen.add(id);
+ for(const b of Object.values(s.revisionBatches||{}))for(const x of b.items||[])seen.add(x.id);
+ for(const c of s.cards||[])if(c.quizId)seen.add(c.quizId);
+ for(const draft of Object.values(s.quizDrafts||{}))if(draft?.current)seen.add(originalQuestion(draft.current));
+ const normalize=q=>revisionNormalize(q.stem).replace(/\s+/g,' ').trim(),seenStems=new Set(pool.filter(q=>seen.has(q.id)).map(normalize)),usedStems=new Set();
+ for(const [g,label,n] of top5Rules){
+  const group=pool.filter(q=>splitGroup(q.topic)===g),unique=(qs)=>{const stems=new Set(usedStems);return qs.filter(q=>{const stem=normalize(q);if(stems.has(stem))return false;stems.add(stem);return true})};
+  const fresh=splitTake(unique(group.filter(q=>!seen.has(q.id)&&!seenStems.has(normalize(q)))),n,h);freshCount+=fresh.length;
+  fresh.forEach(q=>usedStems.add(normalize(q)));
+  const freshIds=new Set(fresh.map(q=>q.id)),extra=splitTake(unique(group.filter(q=>!freshIds.has(q.id))),n-fresh.length,h);
+  const part=fresh.concat(extra),chosenIds=new Set(part.map(q=>q.id));
+  if(part.length<n)part.push(...splitTake(group.filter(q=>!chosenIds.has(q.id)),n-part.length,h));
+  part.forEach(q=>usedStems.add(normalize(q)));
+  if(part.length!==n)missing.push(label+': '+part.length+'/'+n);chosen.push(...part)
+ }
  if(missing.length){alert('Banco insuficiente para uma prova completa. Importe o banco original.\n'+missing.join('\n'));return}
- if(!confirm('Gerar simulado completo de 50 questões? Inclui assuntos ainda não estudados para diagnosticar lacunas. As questões vêm do banco atual; não é prova oficial.'))return;
+ if(!confirm('Gerar simulado completo de 50 questões? '+freshCount+'/50 não registradas como vistas na geração; '+(50-freshCount)+' já registradas ou semelhantes. Inclui assuntos ainda não estudados. As questões vêm do banco atual; não é prova oficial.'))return;
  s.baseSimulations??={};let n=1;while(s.baseSimulations[today()+'-'+n])n++;
  const token=today()+'-'+n;
- s.baseSimulations[token]={ids:chosen.map(q=>q.id),date:today(),week:top5Week(),kind:'full',slot,mode:'online'};
+ s.baseSimulations[token]={ids:chosen.map(q=>q.id),date:today(),week:top5Week(),kind:'full',slot,mode:'online',freshCount};
  save();baseOpenQuiz(token);
 }
 function top5Score(list,latest){
@@ -169,18 +213,19 @@ function top5Score(list,latest){
 }
 function top5ScorePanel(list,latest){
  const v=top5Score(list,latest);if(!v.valid)return '';
- return '<section class="card studio-panel"><h2>Nota ponderada · edital 001/2026</h2><div class="metric">'+top5Fmt(v.score)+' / 10</div><p>'+top5Fmt(v.safe)+' pontos em acertos seguros · '+(v.score>=6?'atingiu o mínimo de 6,00':'abaixo do mínimo de 6,00')+' · meta de treino: 9,00+</p>'+v.rows.map(r=>'<div class="item"><strong>'+r.label+' · '+r.ok+'/'+r.n+' · '+top5Fmt(r.points)+'/'+top5Fmt(r.n*r.w/100)+'</strong><progress max="'+r.n+'" value="'+r.ok+'"></progress><small>'+r.safe+' seguros</small></div>').join('')+'<small>Nota de treino, não previsão de classificação. <a href="https://concursos.furb.br/informacoes/581" target="_blank" rel="noopener">Edital, item 7.1</a></small></section>';
+ return '<section class="card studio-panel"><h2>Nota ponderada · edital 001/2026</h2><div class="metric">'+top5Fmt(v.score)+' / 10</div><p>'+top5Fmt(v.safe)+' pontos em acertos seguros · '+(v.score>=6?'atingiu o mínimo de 6,00':'abaixo do mínimo de 6,00')+' · meta de treino: 9,30–9,50</p><p><strong>'+top5Fmt(finalGap(finalGoal.min,v.safe))+' ponto(s) seguros até 9,30.</strong> '+(v.safe>=finalGoal.min-1e-8?'Meta de treino atingida.':'Corrija erros e chutes antes de repetir o simulado.')+'</p>'+v.rows.map(r=>'<div class="item"><strong>'+r.label+' · '+r.ok+'/'+r.n+' · '+top5Fmt(r.points)+'/'+top5Fmt(r.n*r.w/100)+'</strong><progress max="'+r.n+'" value="'+r.ok+'"></progress><small>'+r.safe+' seguros · meta '+finalGoal.targets[r.g]+'/'+r.n+' · '+top5Fmt(finalGap(finalGoal.targets[r.g]*r.w/100,r.safe*r.w/100))+' ponto(s) a recuperar</small></div>').join('')+'<small>Nota de treino, não previsão de classificação. <a href="https://concursos.furb.br/informacoes/581" target="_blank" rel="noopener">Edital, item 7.1</a></small></section>';
 }
 function top5DailyTargets(){
  const d=today(),capacity=cap(d),recent=(s.quizAttempts||[]).filter(a=>!a.study&&a.date>=add(d,-7)&&a.date<d),rate=recent.length?recent.filter(a=>a.ok&&!a.guess).length/recent.length:null;
  const simDay=[3,6].includes(splitDay(d));
- let total=capacity<=0?0:Math.min(60,Math.max(5,Math.round(capacity/5/5)*5));
- if(rate!==null&&rate<.65)total=Math.max(capacity?5:0,Math.floor(total*.8/5)*5);
+ let total=capacity<=0?0:Math.min(40,Math.max(5,Math.round(capacity/5/5)*5));
+ if(rate!==null&&rate<.65&&total>0)total=Math.max(5,Math.floor(total*.8/5)*5);
  if(simDay&&capacity>=120)total=50;
- const allocations=simDay&&total===50?[10,5,10,25]:[Math.floor(total*.15),Math.floor(total*.10),Math.floor(total*.15),0];
- if(!(simDay&&total===50))allocations[3]=total-allocations[0]-allocations[1]-allocations[2];
- const attempts=(s.quizAttempts||[]).filter(a=>a.date===d);
- return {total,rate,rows:top5Rules.map(([g,label],i)=>({g,label,target:allocations[i],done:attempts.filter(a=>a.topic&&splitGroup(a.topic)===g).length}))};
+ const allocations=simDay&&total===50?[10,5,10,25]:finalAllocate(total);
+ const unique=new Map();
+ for(const a of s.quizAttempts||[]){if(a.date===d&&a.topic&&strategyTopicOK(a.topic)){const id=a.baseQuestion||originalQuestion(a.id);if(id)unique.set(id,a)}}
+ const attempts=[...unique.values()];
+ return {total,rate,rows:top5Rules.map(([g,label],i)=>({g,label,target:allocations[i],done:attempts.filter(a=>splitGroup(a.topic)===g).length}))};
 }
 function top5Train(g){
  if(!top5Active()||!top5Rules.some(r=>r[0]===g))return;
@@ -254,7 +299,7 @@ function top5Replan(silent=false){
   let remaining=available;
   for(let j=0;j<slots;j++){
    const hasEsp=pending.some(p=>splitGroup(p.topic)==='esp')||out.some(p=>p.date===d&&!p.review&&splitGroup(p.topic)==='esp');
-   const secondary=['leg','pt','rlm'][((new Date(d+'T12:00:00').getDay()+6)%7)%3];
+   const secondary=['pt','leg','leg','pt','leg','rlm','leg'][new Date(d+'T12:00:00').getDay()];
    let i=queue.findIndex(u=>splitGroup(u.topic)===(hasEsp?secondary:'esp'));
    if(i<0)i=queue.findIndex(u=>hasEsp?splitGroup(u.topic)!=='esp':splitGroup(u.topic)==='esp');
    if(i<0)i=0;if(!queue.length)break;
@@ -340,14 +385,15 @@ function strategyHistory(){
  return {byTopic,byBase};
 }
 function strategyRanking(){
- const h=strategyHistory(),d=today(),finishedToday=new Set(Object.values(s.strategySessions||{}).filter(x=>x.done&&x.finished===d).map(x=>x.topic));
+ const h=strategyHistory(),d=today(),lastFull=finalFullResults().at(-1),finishedToday=new Set(Object.values(s.strategySessions||{}).filter(x=>x.done&&x.finished===d).map(x=>x.topic));
  return s.topics.filter(t=>strategyTopicOK(t.id)).map(t=>{
    const group=splitGroup(t.id),e=strategyEvidenceFor(t.id),attempts=h.byTopic.get(t.id)||[];
    const latest=new Map();for(const a of attempts)if(!a.study)latest.set(a.baseQuestion,a);
    const sample=[...latest.values()].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,12),safe=sample.filter(a=>a.ok&&!a.guess).length,bad=sample.length-safe;
    const pool=strategyPool(t.id),fresh=pool.filter(q=>!h.byBase.has(q.id)).length,weight=group==='esp'?25:15;
    const unknown=!sample.length,rate=sample.length?safe/sample.length:null,weak=unknown?.65:1-rate;
-   const last=attempts.at(-1)?.date||'',lastGuided=Object.values(s.strategySessions||{}).filter(x=>x.topic===t.id&&x.done).map(x=>x.finished).sort().at(-1),score=weight*(1+e.count*.18+(e.local?.45:0)+weak*1.4+(unknown?.35:0)+(fresh?.15:0))- (finishedToday.has(t.id)?100:0) -(last===d?10:0)-(lastGuided===add(d,-1)?25:lastGuided===add(d,-2)?12:0);
+   const diagnostic=lastFull?.rows.find(x=>x.g===group),gapBonus=diagnostic?finalGap(finalGoal.targets[group]*weight/100,diagnostic.safe*weight/100)*5:0;
+   const last=attempts.at(-1)?.date||'',lastGuided=Object.values(s.strategySessions||{}).filter(x=>x.topic===t.id&&x.done).map(x=>x.finished).sort().at(-1),score=gapBonus+weight*(1+e.count*.18+(e.local?.45:0)+weak*1.4+(unknown?.35:0)+(fresh?.15:0))- (finishedToday.has(t.id)?100:0) -(last===d?10:0)-(lastGuided===add(d,-1)?25:lastGuided===add(d,-2)?12:0);
    return {t,id:t.id,group,e,pool,fresh,score,n:sample.length,safe,bad,rate,unknown,last,finishedToday:finishedToday.has(t.id)};
  }).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id,undefined,{numeric:true}));
 }
@@ -627,19 +673,19 @@ function strategySourcesPanel(){
 }
 function strategyRankingPanel(){
  const rows=strategyRanking(),available=rows.filter(r=>r.pool.length),missing=rows.filter(r=>!r.pool.length);
- return '<section class="card studio-panel"><div class="studio-section-head"><h2>Radar de prioridades</h2><span class="tag">'+available.length+'/'+rows.length+' temas com questões</span></div><small>Prioridade = relevância observada, peso do edital, erros/chutes, conteúdo não testado e rotação. Não é chance de cair na prova.</small>'+available.slice(0,8).map((r,i)=>'<div class="item"><div class="line between"><strong>'+esc(r.t.name)+'</strong><span class="tag">'+(i<3?'Alta':'Próxima')+'</span></div><small>'+esc(r.t.subject)+' · '+(r.e.local?'Norma local do edital':r.e.count?'Grupo visto em '+r.e.count+'/4 provas':'Previsto no edital; sem evidência específica na amostra')+' · '+(r.n?r.safe+'/'+r.n+' seguros recentes':'Ainda não testado')+' · '+r.fresh+' inéditas no banco</small></div>').join('')+(missing.length?'<details><summary>'+missing.length+' tópicos do edital sem questões no banco deste aparelho</summary><p>Importe o banco privado para ampliar a cobertura; não serão marcados como aprendidos automaticamente.</p>'+missing.map(r=>'<div class="item">'+esc(r.t.name)+'</div>').join('')+'</details>':'')+'</section>';
+ return '<section class="card studio-panel"><div class="studio-section-head"><h2>Radar de prioridades</h2><span class="tag">'+available.length+'/'+rows.length+' temas com questões</span></div><small>Prioridade = relevância observada, peso do edital, pontos seguros a recuperar no último simulado, erros/chutes, conteúdo não testado e rotação. Não é chance de cair na prova.</small>'+available.slice(0,8).map((r,i)=>'<div class="item"><div class="line between"><strong>'+esc(r.t.name)+'</strong><span class="tag">'+(i<3?'Alta':'Próxima')+'</span></div><small>'+esc(r.t.subject)+' · '+(r.e.local?'Norma local do edital':r.e.count?'Grupo visto em '+r.e.count+'/4 provas':'Previsto no edital; sem evidência específica na amostra')+' · '+(r.n?r.safe+'/'+r.n+' seguros recentes':'Ainda não testado')+' · '+r.fresh+' inéditas no banco</small></div>').join('')+(missing.length?'<details><summary>'+missing.length+' tópicos do edital sem questões no banco deste aparelho</summary><p>Importe o banco privado para ampliar a cobertura; não serão marcados como aprendidos automaticamente.</p>'+missing.map(r=>'<div class="item">'+esc(r.t.name)+'</div>').join('')+'</details>':'')+'</section>';
 }
 function strategyProgressPanel(){
  const entries=Object.entries(s.baseSimulations||{}).filter(([k,e])=>e.kind==='full').sort((a,b)=>a[0].localeCompare(b[0])).map(([k])=>{const list=baseQuizList(k);return top5Score(list,examAttempts(k,list))}).filter(v=>v.valid),a=entries.at(-2),b=entries.at(-1),h=strategyHistory();
  const groups=top5Rules.map(([g,label,n,w])=>{const rows=[...h.byTopic].filter(([tid])=>splitGroup(tid)===g).flatMap(([tid,ar])=>ar),last=new Map();for(const x of rows)if(!x.study)last.set(x.baseQuestion,x);const unique=[...last.values()],safe=unique.filter(x=>x.ok&&!x.guess).length;return {g,label,n,w,total:unique.length,safe}});
- return guideReport()+'<section class="card studio-panel"><h2>Evolução em pontos</h2>'+(b?'<div class="metric">'+top5Fmt(b.score)+'/10</div><p>'+(a?'Variação entre os dois últimos simulados completos: '+(b.score-a.score>=0?'+':'')+top5Fmt(b.score-a.score):'Primeiro simulado completo: referência inicial')+'</p>':'<p>Finalize dois simulados completos para medir pontos recuperados. O estudo abaixo é separado da nota oficial.</p>')+groups.map(r=>{const final=b?.rows.find(x=>x.g===r.g),prev=a?.rows.find(x=>x.g===r.g),delta=final&&prev?final.points-prev.points:null;return '<div class="item"><strong>'+r.label+'</strong><p><small>'+r.safe+'/'+r.total+' questões distintas com último acerto seguro'+(final?' · '+top5Fmt(final.points)+'/'+top5Fmt(r.n*r.w/100)+' no último simulado':'')+(delta!==null?' · '+(delta>=0?'+':'')+top5Fmt(delta)+' ponto(s) vs. anterior':'')+'</small></p><progress value="'+r.safe+'" max="'+(r.total||1)+'"></progress></div>'}).join('')+'<small>Acerto seguro não é previsão de nota; a comparação em pontos usa apenas provas completas, com as mesmas proporções.</small></section>';
+ return guideReport()+'<section class="card studio-panel"><h2>Evolução em pontos · meta 9,30+</h2>'+(b?'<div class="metric">'+top5Fmt(b.score)+'/10</div><p>'+(a?'Variação entre os dois últimos simulados completos: '+(b.score-a.score>=0?'+':'')+top5Fmt(b.score-a.score):'Primeiro simulado completo: referência inicial')+'</p>':'<p>Finalize dois simulados completos para medir pontos recuperados. O estudo abaixo é separado da nota oficial.</p>')+groups.map(r=>{const final=b?.rows.find(x=>x.g===r.g),prev=a?.rows.find(x=>x.g===r.g),delta=final&&prev?final.points-prev.points:null;return '<div class="item"><strong>'+r.label+'</strong><p><small>'+r.safe+'/'+r.total+' questões distintas com último acerto seguro'+(final?' · '+top5Fmt(final.points)+'/'+top5Fmt(r.n*r.w/100)+' no último simulado':'')+(delta!==null?' · '+(delta>=0?'+':'')+top5Fmt(delta)+' ponto(s) vs. anterior':'')+'</small></p><progress value="'+r.safe+'" max="'+(r.total||1)+'"></progress></div>'}).join('')+'<small>Acerto seguro não é previsão de nota; a comparação em pontos usa apenas provas completas, com as mesmas proporções.</small></section>';
 }
 function strategyHome(){
- const d=today(),goals=top5DailyTargets(),dly=revisionDailyStatus(),active=strategyActiveSession(),rank=strategyRanking(),next=strategyNext(null,goals,rank),left=Math.round((new Date(exam+'T12:00:00')-new Date(d+'T12:00:00'))/86400000),slot=splitDay(d)===3?1:splitDay(d)===6?2:0,sim=slot&&top5SimEntries().find(([k,e])=>e.slot===slot),simPending=slot&&(!sim||!examProgress(sim[0]).finished),dailyDone=sum(goals.rows,'done');
- const title=active?'Continuar estudo guiado':simPending?'Simulado completo de hoje':goals.total&&dailyDone>=goals.total&&dly.done>=dly.total?'Meta de hoje alcançada':'Estudar agora';
- const subtitle=active?(topic(active[1].topic)?.name||'Assunto do bloco')+' · '+strategyStageName(active[1].stages.at(-1).phase):simPending?'50 questões · nota ponderada e diagnóstico':next?'Próximo tema prioritário: '+next.t.name:'Importe o banco para ampliar seus temas.';
+ const d=today(),goals=top5DailyTargets(),dly=revisionDailyStatus(),active=strategyActiveSession(),rank=strategyRanking(),next=strategyNext(null,goals,rank),left=Math.round((new Date(exam+'T12:00:00')-new Date(d+'T12:00:00'))/86400000),slot=splitDay(d)===3?1:splitDay(d)===6?2:0,sim=slot&&top5SimEntries().find(([k,e])=>e.slot===slot),simPending=cap(d)>=120&&slot&&(!sim||!examProgress(sim[0]).finished),dailyDone=sum(goals.rows,'done');
+ const title=active?'Continuar estudo guiado':simPending?'Simulado completo de hoje':goals.total&&goals.rows.every(r=>r.done>=r.target)&&dly.done>=dly.total?'Meta de hoje alcançada':'Estudar agora';
+ const subtitle=active?(topic(active[1].topic)?.name||'Assunto do bloco')+' · '+strategyStageName(active[1].stages.at(-1).phase):simPending?'50 questões · objetivo 9,30–9,50':next?'Próximo tema prioritário: '+next.t.name:'Importe o banco para ampliar seus temas.';
  const heroAction=active?'strategyStart()':simPending?"go('Simulados')":'strategyStart()';
- return '<div class="studio-home"><div class="studio-page-head"><div><div class="studio-heading-date">'+esc(fmt(d))+' · '+left+' dias até a prova</div><h1>Hoje</h1><p>Operação TOP 5 · 100% por questões</p></div><label class="studio-time-control">Tempo disponível<select onchange="setDailyTime(this.value)">'+[...new Set([0,60,120,180,210,240,360,cap(d)])].sort((a,b)=>a-b).map(v=>'<option value="'+v+'" '+(v===cap(d)?'selected':'')+'>'+studioMinutes(v)+'</option>').join('')+'</select></label></div><section class="studio-hero"><div class="studio-hero-content"><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><div class="studio-hero-actions"><button class="primary" onclick="'+heroAction+'">'+(active?'Continuar':simPending?'Abrir simulado':'Estudar agora')+'</button>'+(simPending&&!active?'<button onclick="strategyStart()">Estudar por questões</button>':'')+(dly.total>dly.done?revisionButton('day','Revisão de hoje'):'')+(!active&&studioLastQuiz()&&!studioIsExpired(studioLastQuiz())?'<button onclick="studioResumeQuiz()">Retomar lista anterior</button>':'')+'</div></div><div class="studio-ring-wrap"><div class="studio-ring" style="--completion:'+(goals.total?Math.min(100,Math.round(100*dailyDone/goals.total)):0)+'%"><div><strong>'+dailyDone+'/'+goals.total+'</strong><small>questões</small></div></div><div><strong>Meta adaptativa</strong><small>Sem leitura obrigatória</small></div></div></section>'+(!cap(d)?'<div class="card"><p>Dia sem meta obrigatória. Descanse ou retome quando tiver disposição.</p></div>':'')+'<div class="studio-two"><section class="card studio-panel"><h2>Meta de hoje</h2><p><small>Específicos recebem a maior parte. Erros e chutes entram na revisão.</small></p>'+goals.rows.slice().reverse().map(r=>'<div class="item line between"><div><strong>'+r.label+'</strong><br><small>'+r.done+'/'+r.target+' questões</small></div>'+(r.done<r.target?'<button data-g="'+r.g+'" onclick="strategyStart(this.dataset.g)">Praticar</button>':'<span class="tag">'+(r.target?'Meta atingida':'Opcional')+'</span>')+'</div>').join('')+'</section>'+reviewDailyCard(dly,true)+'</div>'+retentionPanel()+retentionSundayPanel()+strategyRankingPanel()+strategyProgressPanel()+'<section class="card studio-panel"><h2>Provas e simulados</h2><p>Quarta e sábado · 50 questões · 4h · mesmo peso do edital.</p><button onclick="go(\'Simulados\')">Abrir simulados</button></section>'+strategySourcesPanel()+(!privateBankCount?'<section class="studio-bank-notice"><div><strong>Banco privado não carregado neste dispositivo</strong><small>Importe o JSON original; o progresso existente não será apagado.</small></div><button onclick="go(\'Cobertura\')">Conferir banco</button></section>':'')+'</div>';
+ return '<div class="studio-home"><div class="studio-page-head"><div><div class="studio-heading-date">'+esc(fmt(d))+' · '+left+' dias até a prova</div><h1>Hoje</h1><p>Operação TOP 5 · meta 9,30+</p></div><label class="studio-time-control">Tempo disponível<select onchange="setDailyTime(this.value)">'+[...new Set([0,30,60,120,180,210,240,360,cap(d)])].sort((a,b)=>a-b).map(v=>'<option value="'+v+'" '+(v===cap(d)?'selected':'')+'>'+studioMinutes(v)+'</option>').join('')+'</select></label></div>'+finalGoalPanel()+'<section class="studio-hero"><div class="studio-hero-content"><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><div class="studio-hero-actions"><button class="primary" onclick="'+heroAction+'">'+(active?'Continuar':simPending?'Abrir simulado':'Estudar agora')+'</button>'+(simPending&&!active?'<button onclick="strategyStart()">Estudar por questões</button>':'')+(dly.total>dly.done?revisionButton('day','Revisão de hoje'):'')+(!active&&studioLastQuiz()&&!studioIsExpired(studioLastQuiz())?'<button onclick="studioResumeQuiz()">Retomar lista anterior</button>':'')+'</div></div><div class="studio-ring-wrap"><div class="studio-ring" style="--completion:'+(goals.total?Math.min(100,Math.round(100*goals.rows.reduce((n,r)=>n+Math.min(r.done,r.target),0)/goals.total)):0)+'%"><div><strong>'+goals.rows.reduce((n,r)=>n+Math.min(r.done,r.target),0)+'/'+goals.total+'</strong><small>questões</small></div></div><div><strong>Meta adaptativa</strong><small>Sem acumular atrasos</small></div></div></section>'+(!cap(d)?'<div class="card"><p>Dia sem meta obrigatória. Descanse ou retome quando tiver disposição.</p></div>':'')+'<div class="studio-two"><section class="card studio-panel"><h2>Meta de hoje</h2><p><small>Treino distribuído aproximadamente 60% Específicos · 25% Legislação · 10% Português · 5% RLM; prova completa mantém os pesos reais. Cada questão distinta conta uma vez no dia.</small></p>'+goals.rows.slice().reverse().map(r=>'<div class="item line between"><div><strong>'+r.label+'</strong><br><small>'+r.done+'/'+r.target+' questões</small></div>'+(r.done<r.target?'<button data-g="'+r.g+'" onclick="strategyStart(this.dataset.g)">Praticar</button>':'<span class="tag">'+(r.target?'Meta atingida':'Opcional')+'</span>')+'</div>').join('')+'</section>'+reviewDailyCard(dly,true)+'</div>'+retentionPanel()+retentionSundayPanel()+strategyRankingPanel()+strategyProgressPanel()+'<section class="card studio-panel"><h2>Provas e simulados</h2><p>Quarta e sábado · 50 questões · 4h · mesmo peso do edital.</p><button onclick="go(\'Simulados\')">Abrir simulados</button></section>'+strategySourcesPanel()+(!privateBankCount?'<section class="studio-bank-notice"><div><strong>Banco privado não carregado neste dispositivo</strong><small>Importe o JSON original; o progresso existente não será apagado.</small></div><button onclick="go(\'Cobertura\')">Conferir banco</button></section>':'')+'</div>';
 }
 function strategyLegacyCards(){
  return '<details class="card"><summary>Flashcards anteriores · opcionais ('+(s.cards||[]).length+')</summary><p>Preservados, fora da fila diária. A revisão principal agora é por questões.</p>'+ (s.cards||[]).map(c=>'<details class="item"><summary>'+esc(c.front)+'</summary><p>'+esc(c.back)+'</p></details>').join('')+'</details>';
@@ -664,10 +710,10 @@ function strategyInstall(){
  const isVerification=()=>{const phase=quizTopic?.startsWith('revision:')&&s.revisionBatches?.[quizTopic.slice(9)]?.guided?.phase;return phase==='diagnostico'||phase==='fixacao'};
  hintPanel=(...args)=>isVerification()?'':oldHint(...args);
  cheatForQuiz=(...args)=>isVerification()?'':oldCheat(...args);
- setDailyTime=v=>{if(Number(v)===0){s.days[today()]={...s.days[today()],limit:0};replan(true)}else oldTime(v)};
+ setDailyTime=v=>{if([0,30].includes(Number(v))){s.days[today()]={...s.days[today()],limit:Number(v)};replan(true)}else oldTime(v)};
  top5Train=g=>top5Active()?strategyStart(g):oldTrain(g);
- coachPanel=()=>strategyProgressPanel()+strategyRankingPanel()+strategySourcesPanel()+oldCoach();
- splitSchedulePanel=()=>top5Active()?'<section class="card studio-panel"><h2>Preparação estratégica</h2><p>Todos os dias de estudo: blocos por questões, priorizando Específicos e lacunas; no fim, revisão D+1, D+3 e D+7. Quarta e sábado: simulado completo. O ciclo anterior permanece disponível como referência.</p></section>':oldSchedule();
+ coachPanel=()=>finalGoalPanel()+strategyProgressPanel()+strategyRankingPanel()+strategySourcesPanel()+oldCoach();
+ splitSchedulePanel=()=>top5Active()?'<section class="card studio-panel"><h2>Preparação estratégica</h2><p>Meta 9,30–9,50: 60% do tempo em Específicos, 25% Legislação, 10% Português, 5% RLM. Após a leitura breve do caderno, recupere de memória e resolva questões. Revisões D+1, D+3 e D+7. Quarta e sábado: simulado completo. Sem acumular metas perdidas; ajuste o tempo disponível.</p></section>':oldSchedule();
  replan=(silent=false)=>oldReplan(silent);
  if(top5Active()&&!s.appliedScheduleUpdates?.includes('strategy-furb-v1')){
   s.appliedScheduleUpdates??=[];s.appliedScheduleUpdates.push('strategy-furb-v1');

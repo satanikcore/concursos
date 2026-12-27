@@ -146,9 +146,30 @@ function dominioHistory(pool,h){
  const last=pool.map(q=>h.byBase.get(q.id)?.filter(a=>!a.study).at(-1)).filter(Boolean),safe=last.filter(a=>a.ok&&!a.guess&&!a.blank).length;
  return {n:last.length,safe,weak:last.length-safe};
 }
+function dominioP1Block(rows,buckets,history){
+ // Intercale os subtópicos, priorizando inéditas e erros dentro de cada um.
+ const queues=rows.filter(r=>r.priority===1).map(r=>strategyDistinct(buckets.get(r.id)||[],history,new Set(),15));
+ const seen=new Set(),block=[];
+ for(let i=0;i<15;i++){
+  for(const queue of queues){
+   const q=queue[i];
+   if(!q)continue;
+   const stem=dominioNorm(q.stem);
+   if(seen.has(stem))continue;
+   seen.add(stem);
+   block.push(q);
+   if(block.length===15)return block;
+  }
+ }
+ return block;
+}
 function dominioQuestionButton(id,key,qs){
  const group='dominio-'+id+'-'+(key||'all');
  const batch=Object.entries(s.revisionBatches||{}).reverse().find(([k,b])=>b.group===group&&revisionProgress(k).done<revisionProgress(k).total);
+ if(key==='p1'){
+  if(batch)return '<button class="primary" data-token="'+esc(batch[0])+'" onclick="quizSet(\'revision:\'+this.dataset.token)">Continuar bloco P1</button>';
+  return qs.length?'<button class="primary" data-id="'+esc(id)+'" onclick="dominioStart(this.dataset.id,\'p1\')">Praticar todos os P1 · até '+qs.length+(qs.length===1?' questão':' questões')+'</button>':'<small>Sem questões classificadas como P1 neste assunto.</small>';
+ }
  return batch?'<button class="primary" data-token="'+esc(batch[0])+'" onclick="quizSet(\'revision:\'+this.dataset.token)">Continuar questões</button>':qs.length?'<button data-id="'+esc(id)+'" data-key="'+esc(key)+'" onclick="dominioStart(this.dataset.id,this.dataset.key)">'+(key?'Praticar subtópico':'Praticar o conteúdo')+' · até '+Math.min(key?5:10,qs.length)+'</button>':'<span class="dominio-muted">Sem questões identificadas</span>';
 }
 function dominioStart(id,key=''){
@@ -158,7 +179,9 @@ function dominioStart(id,key=''){
  const history=strategyHistory(),limit=key?5:10;
  let selected=[],used=new Set(),seenStems=new Set();
  const add=q=>{const stem=dominioNorm(q.stem);if(used.has(q.id)||seenStems.has(stem))return false;used.add(q.id);seenStems.add(stem);selected.push(q);return true};
- if(key){
+ if(key==='p1'){
+  dominioP1Block(d.rows,d.buckets,history).forEach(add);
+ }else if(key){
   const pool=d.buckets.get(key)||[];
   for(const q of strategyDistinct(pool,history,new Set(),limit))add(q);
  }else{
@@ -203,7 +226,7 @@ function dominioPanel(){
  const evidence=e.local?'Norma municipal expressamente indicada no edital.':e.count?'Grupo temático identificado em '+e.count+'/4 provas consultadas. A frequência não foi medida por subtópico.':'Tema do material cadastrado; sem ocorrência específica confirmada na amostra anterior.';
  const chooser='<div class="card studio-panel dominio-chooser"><div class="dominio-field"><label for="dominio-materia">Matéria</label><select id="dominio-materia" onchange="dominioChooseGroup(this.value)">'+dominioGroups.map(g=>'<option value="'+g+'" '+(g===dominioGroup?'selected':'')+'>'+dominioLabels[g]+'</option>').join('')+'</select></div><div class="dominio-field"><label for="dominio-assunto">Assunto · ordenado por prioridade estratégica</label><select id="dominio-assunto" onchange="dominioChooseTopic(this.value)">'+sorted.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===id?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div><button onclick="dominioOpen()">Abrir assunto recomendado</button></div>';
  const summary=leg?'<div class="dominio-paper"><h3>O que anotar no papel</h3><p>Por subtópico: competência (quem faz), regra, prazo ou quórum (se houver), exceção e uma pergunta de recuperação. Abra os resumos abaixo. Confira valores, prazos e redação na norma vigente indicada no edital.</p></div>':dominioNoteBlock(id,undefined,cheatNotes[cheatKey(id)],'O que anotar no papel');
- const section=(arr,title,desc)=>arr.length?'<section class="card studio-panel dominio-section"><h2>'+title+'</h2><p><small>'+desc+'</small></p>'+arr.map(r=>dominioRowPanel(id,r,buckets.get(r.id)||[],h)).join('')+'</section>':'';
+ const section=(arr,title,desc)=>arr.length?'<section class="card studio-panel dominio-section"><h2>'+title+'</h2><p><small>'+desc+'</small></p>'+(arr===ess?'<div class="line">'+dominioQuestionButton(id,'p1',dominioP1Block(ess,buckets,h))+'</div>':'')+arr.map(r=>dominioRowPanel(id,r,buckets.get(r.id)||[],h)).join('')+'</section>':'';
  const optional=leg?'Não use leis de outros municípios. A leitura integral da lei e detalhes de outros cargos podem ficar para depois do núcleo, mas a norma do edital continua exigível.':'Aprofundamento doutrinário, histórico ou técnico além dos subtópicos cadastrados e exercícios muito especializados. Não trate P2 ou conteúdo expresso do edital como descartado.';
  return '<div class="dominio-page"><div class="studio-page-head"><div><h1>O que preciso saber?</h1><p>Roteiro de domínio · reta final FURB</p></div><button onclick="go(\'Início\')">Voltar a Hoje</button></div>'+chooser+'<section class="card studio-panel dominio-overview"><div class="studio-section-head"><div><h2>'+esc(t.name)+'</h2><p><small>'+esc(evidence)+'</small></p></div><span class="tag">'+(leg?'Lei local':splitGroup(id)==='esp'?'0,25 por acerto':'0,15 por acerto')+'</span></div><div class="dominio-metrics"><div><small>Essenciais recuperados</small><strong>'+essDone+'/'+ess.length+'</strong></div><div><small>Checklist completo</small><strong>'+done+'/'+rows.length+'</strong></div><div><small>Seguros · banco</small><strong>'+(overall.n?overall.safe+'/'+overall.n:'—')+'</strong></div></div><progress max="'+(rows.length||1)+'" value="'+done+'"></progress><div class="dominio-cycle"><strong>Hoje: leia P1 → anote → pratique → feche o caderno → recupere de memória → corrija.</strong><p>Não é preciso marcar tudo de uma vez. Marque cada item só quando conseguir explicá-lo sem consultar. Isso não altera a marcação do Edital nem sua nota.</p></div>'+summary+'<div class="line">'+dominioQuestionButton(id,'',pool)+'<button data-id="'+esc(id)+'" onclick="quizSet(\'topic:\'+this.dataset.id)">Banco original (sem filtro estratégico)</button></div><small>'+pool.length+' questões no tema · '+unknown.length+' ainda não classificadas em subtópico. A triagem automática usa termos dos enunciados; pode haver sobreposição ou classificação imperfeita. As questões sem recorte continuam no treino geral.</small></section>'+section(ess,'P1 · Domine primeiro','Conceitos e regras centrais para o assunto. A ordem é pedagógica, não uma estimativa estatística de incidência por subtópico.')+section(com,'P2 · Complete em seguida','Exceções, detalhes e aplicações que também podem cair. Volte a eles depois dos essenciais.')+'<section class="card studio-panel dominio-section"><h2>P3 · Aprofundamento opcional</h2><p>'+esc(optional)+'</p><p><small>Prioridade não é exclusão do edital. <a href="https://concursos.furb.br/informacoes/581" target="_blank" rel="noopener">Confira o edital oficial e as erratas.</a></small></p></section><section class="card studio-panel"><h2>Depois do estudo</h2><p>Faça o teste de questões inéditas no painel de Hoje. As revisões D+1, D+3 e D+7 e o Caderno de Erros continuam ativos.</p><button onclick="go(\'Início\')">Ir a Testar se aprendi</button></section></div>';
 }

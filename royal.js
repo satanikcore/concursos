@@ -101,6 +101,7 @@ function studioInstall(){
  strategyInstall();
  retentionInstall();
  dominioInstall();
+ retaInstall();
  if(new URLSearchParams(location.search).get('lista')==='revisao')page='Flashcards';
  if(new URLSearchParams(location.search).get('lista')==='erros')page='Caderno de erros';
 }
@@ -593,7 +594,7 @@ function reviewDailyCard(daily,home=false){
  const subtitle=complete?`${daily.study?guideRatio(daily)+' · acertos seguros e estudo':safe+' de '+total+' acertos sem chute'}. O restante é opcional por hoje.`
   :token?'Continue de onde parou. Seu bloco já está salvo.'
   :total?'Erros e chutes com revisão pendente têm prioridade.':'Nenhuma questão pendente no bloco de hoje.';
- const size=!token&&total?`<label class="rv-size">Até <select aria-label="Limite de questões por dia" onchange="reviewSetSize(this.value)">${[10,15,20].map(n=>`<option ${n===reviewLimit()?'selected':''}>${n}</option>`).join('')}</select> questões</label>`:'';
+ const size=!token&&total&&!retaActive()?`<label class="rv-size">Até <select aria-label="Limite de questões por dia" onchange="reviewSetSize(this.value)">${[10,15,20].map(n=>`<option ${n===reviewLimit()?'selected':''}>${n}</option>`).join('')}</select> questões</label>`:'';
  return `<section class="card rv-daily ${complete||!total?'rv-done':''} ${home?'studio-panel':''}">
   <div class="rv-between"><h2>${title}</h2>${size}</div>
   <p>${subtitle}</p>
@@ -846,4 +847,202 @@ function retentionInstall(){
  examOnlinePanel=token=>s.baseSimulations?.[token]?.kind==='retention'?top5ExamOnlinePanel(token):oldOnline(token);
  examResults=(token,list,latest)=>s.baseSimulations?.[token]?.kind==='retention'?retentionComparison(token)+top5ExamResults(token,list,latest):oldResults(token,list,latest);
  baseQuizPanel=(full=false)=>retentionPanel()+retentionSundayPanel()+oldBasePanel(full);
+}
+
+
+/* Sprint FURB 02–23/01/2027: a separate, non-destructive study cycle. */
+const retaStartDate='2027-01-02', retaEndDate='2027-01-23';
+const retaFirst=[
+ [['Administração pública e atos',[36,37,38,39]],['Lei Orgânica',[71]]],
+ [['Licitações, compras e ética',[40,41,45,46]],['Interpretação e linguagem',[1,2,3,4,5,6,20,21]]],
+ [['Redação oficial, protocolo e arquivos',[42,43,44,52,53,54]],['Estatuto dos Servidores',[72]]],
+ [['Orçamento, contabilidade e despesa',[47,48,49]],['Aritmética, proporções e medidas',[23,24,25,26,27,28,31,35]]],
+ [['Funções administrativas e organização',[50,51,58,59,60]],['Regimento Interno da Câmara',[73]]],
+ [['Estoques, patrimônio e pessoal',[55,56,57]],['Ortografia, classes e pontuação',[7,8,9,10,11,12,22]]],
+ [['Atendimento e sistemas eletrônicos',[61,62,63,65]],['Plano de Cargos do Legislativo',[74]]],
+ [['Informática, segurança e sigilo',[64,66,67,68]],['Sintaxe, concordância, regência e crase',[13,14,15,16,17,18,19]]],
+ [['Equipamentos e conhecimentos técnicos',[69,70]],['Conjuntos, lógica e probabilidade',[29,30,32,33,34]]]
+];
+const retaMockDates=['2027-01-06','2027-01-09','2027-01-13','2027-01-16','2027-01-20'];
+const retaMilestones=[['2027-01-07',32],['2027-01-14',38],['2027-01-21',44],['2027-01-23',47]];
+const retaCatalogCache=new Map();
+const retaSecondary=['leg','pt','leg','rlm','leg','pt','leg','pt','leg','rlm','leg','pt','leg'];
+function retaActive(d=today()){return d>=retaStartDate&&d<=retaEndDate}
+function retaPreview(){return today()==='2027-01-01'}
+function retaIndex(d){return Math.round((Date.parse(d+'T12:00:00Z')-Date.parse(retaStartDate+'T12:00:00Z'))/86400000)}
+function retaPhase(d){return d<='2027-01-10'?'Cobertura inicial':d<='2027-01-17'?'Consolidação':d===retaEndDate?'Revisão leve':'Reta final'}
+function retaMockSlot(d){return retaMockDates.includes(d)?(splitDay(d)===3?1:2):0}
+function retaUnits(ids){const set=new Set(ids);return baseUnits().filter(u=>set.has(u.topic))}
+function retaBlocks(d=today(),ranking=null){
+ if(!retaActive(d))return [];
+ const n=retaIndex(d);
+ if(n<retaFirst.length)return retaFirst[n].map(([label,nums])=>({label,ids:nums.map(x=>'furb-'+x),group:splitGroup('furb-'+nums[0])}));
+ const saved=s.retaDays?.[d];
+ if(Array.isArray(saved)&&saved.length===2&&saved.every(b=>Array.isArray(b.ids)&&b.ids.every(strategyTopicOK)))return saved;
+ const group=retaSecondary[n-9]||'leg';
+ if(d!==today())return [{label:'Específicos · lacunas prioritárias',group:'esp',ids:[]},{label:dominioLabels[group]+' · lacunas prioritárias',group,ids:[]}];
+ const rank=ranking||strategyRanking(),groups=['esp',group];
+ return groups.map(g=>{
+  const rows=rank.filter(r=>r.group===g);
+  const uncovered=r=>retaUnits([r.id]).some(u=>!baseCovered(u));
+  const sorted=rows.slice().sort((a,b)=>d<='2027-01-17'?(Number(uncovered(b))-Number(uncovered(a))||b.score-a.score):(Number(b.n>0&&b.bad>0)-Number(a.n>0&&a.bad>0)||Number(baseCovered(retaUnits([b.id])[0]))-Number(baseCovered(retaUnits([a.id])[0]))||b.score-a.score));
+  const ids=sorted.slice(0,d===retaEndDate?1:2).map(r=>r.id);
+  return {label:dominioLabels[g]+' · '+(d<='2027-01-17'?'consolidar lacunas':'recuperar erros e P1'),group:g,ids};
+ });
+}
+function retaLock(d=today()){
+ const b=retaBlocks(d);if(retaIndex(d)>=9&&!s.retaDays?.[d]&&b.every(x=>x.ids.length)){s.retaDays??={};s.retaDays[d]=b;save()}return b;
+}
+function retaPracticeStats(d=today()){
+ const dailyIds=new Set(Object.entries(s.revisionBatches||{}).filter(([,b])=>b.group==='day').flatMap(([token,b])=>(b.items||[]).map(x=>revisionCopyId(token,x.id))));
+ const latest=new Map();
+ for(const a of s.quizAttempts||[]){if(a.date!==d||!strategyTopicOK(a.topic)||dailyIds.has(a.id))continue;const id=a.baseQuestion||originalQuestion(a.id);if(id)latest.set(id,a)}
+ return latest;
+}
+function retaTarget(d=today()){
+ const capacity=cap(d);if(!capacity)return 0;
+ if(d===retaEndDate)return capacity>=120?20:capacity>=60?10:5;
+ if(retaMockSlot(d)&&capacity>=240)return 50;
+ if(capacity>=300)return 60;if(capacity>=240)return 50;if(capacity>=180)return 40;if(capacity>=120)return 25;if(capacity>=60)return 10;return 5;
+}
+function retaMockEntry(d=today()){
+ const slot=retaMockSlot(d);return slot?top5SimEntries(baseWeek(d)).find(([,e])=>e.slot===slot):null;
+}
+function retaTargets(d=today(),blocks=retaBlocks(d)){
+ const total=retaTarget(d),first=Math.ceil(total*.6/5)*5;
+ return blocks.map((b,i)=>({...b,target:i===0?Math.min(first,total):Math.max(0,total-first)}));
+}
+function retaCounts(d=today(),blocks=retaTargets(d)){
+ const attempts=retaPracticeStats(d);
+ return blocks.map(b=>({...b,done:[...attempts.values()].filter(a=>b.ids.includes(a.topic)).length}));
+}
+function retaDailyGoals(){
+ const d=today(),total=retaTarget(d),blocks=retaTargets(d),attempts=[...retaPracticeStats(d).values()],sim=retaMockSlot(d)&&cap(d)>=240;
+ const allocations=sim?[10,5,10,25]:top5Rules.map(([g])=>blocks.filter(b=>b.group===g).reduce((n,b)=>n+b.target,0));
+ return {total,rate:null,rows:top5Rules.map(([g,label],i)=>({g,label,target:allocations[i],done:attempts.filter(a=>splitGroup(a.topic)===g).length}))};
+}
+function retaMark(id,section=''){
+ if(!strategyTopicOK(id)||!topic(id)|| (section&&!legSections[id]?.some(r=>r[0]===section)))return;
+ if(legSections[id]&&!section)return;
+ retaLock();baseConfirm(id,section);if(top5AddD3())save();update();
+}
+function retaOpen(id){retaLock();dominioOpen(id)}
+function retaQuestions(ids,limit,excluded=new Set()){
+ const h=strategyHistory(),used=new Set(excluded),stems=new Set(),chosen=[],pools=ids.map(id=>strategyDistinct(strategyPool(id),h,used,Math.min(limit,80)));
+ while(chosen.length<limit&&pools.some(p=>p.length)){
+  for(const p of pools){
+   if(chosen.length>=limit)break;
+   while(p.length){const q=p.shift(),stem=reviewStem(q);if(used.has(q.id)||stems.has(stem))continue;used.add(q.id);stems.add(stem);chosen.push(q);break}
+  }
+ }
+ return chosen;
+}
+function retaTrain(slot){
+ if(!retaActive()||![0,1].includes(slot))return;
+ const d=today(),b=retaLock()[slot];if(!b?.ids.length)return;
+ const group='top5-reta-'+d+'-'+slot;
+ const existing=Object.entries(s.revisionBatches||{}).reverse().find(([k,v])=>v.group===group&&revisionProgress(k).done<revisionProgress(k).total);
+ if(existing){quizSet('revision:'+existing[0]);return}
+ const stats=retaPracticeStats(d),done=[...stats.values()].filter(a=>b.ids.includes(a.topic)).length,target=retaTargets(d)[slot].target;
+ const limit=Math.min(15,Math.max(5,target-done)),excluded=new Set(stats.keys());
+ const daily=revisionExisting('day');if(daily)for(const x of s.revisionBatches[daily].items)excluded.add(x.id);
+ const chosen=retaQuestions(b.ids,limit,excluded);
+ if(!chosen.length){alert('Não há mais questões distintas disponíveis neste bloco hoje. Abra os roteiros, a revisão ou confira seu banco privado.');return}
+ s.revisionBatches??={};let n=1;while(s.revisionBatches[d+'-'+n])n++;
+ const token=d+'-'+n;
+ s.revisionBatches[token]={date:d,group,items:chosen.map(q=>({id:q.id,target:revisionGroup(q)})),reta:{date:d,slot,label:b.label}};
+ if(save())quizSet('revision:'+token);
+}
+function retaMockOpen(d=today()){
+ if(!retaMockSlot(d)||d>today())return;
+ const old=retaMockEntry(d);if(old){baseOpenQuiz(old[0]);return}
+ if(baseWeek(d)!==baseWeek()){alert('Este simulado não foi iniciado naquela semana. Abra o simulado da semana atual; o histórico continua salvo.');return}
+ top5Full(retaMockSlot(d));
+}
+function retaMockPanel(){
+ const rows=retaMockDates.map(d=>{
+  const e=retaMockEntry(d),p=e&&examProgress(e[0]);
+  const status=p?.finished?'Concluído':p?.saved?p.saved+'/'+p.total+' salvas':e?'Iniciado':d<today()?'Não iniciado':d===today()?'Hoje':'Programado';
+  return '<div class="item line between"><div><strong>'+fmt(d)+' · 50 questões</strong><br><small>'+status+' · '+(d<='2027-01-10'?'diagnóstico':d<='2027-01-17'?'consolidação':'ensaio final')+'</small></div>'+(e||d<=today()&&baseWeek(d)===baseWeek()?'<button '+(d===today()?'class="primary" ':'')+'data-date="'+d+'" onclick="retaMockOpen(this.dataset.date)">'+(p?.finished?'Resultado':e?'Continuar':'Gerar')+'</button>':'')+'</div>';
+ });
+ return '<section class="card studio-panel"><h2>Simulados da reta final</h2><p>50 questões · 4h · nota ponderada e acertos sem chute. Em dia de prova completa, ela substitui a meta de treino geral; mantenha apenas uma passagem breve pelos roteiros se houver tempo.</p>'+rows.join('')+'<small>23/01: revisão leve. 24/01: prova oficial.</small></section>';
+}
+function retaMilestonePanel(){
+ const results=finalFullResults().filter(v=>v.date>=retaStartDate),last=results.at(-1),raw=v=>sum(v.rows,'ok'),safe=v=>sum(v.rows,'safe'),next=retaMilestones.find(([d])=>d>=today())||retaMilestones.at(-1);
+ return '<section class="card studio-panel final-goal"><div class="studio-section-head"><div><h2>Meta TOP 5 · evolução</h2><small>Alvos de treinamento, não nota de corte nem chance de aprovação.</small></div><span class="tag">47/50</span></div><div class="final-goal-metrics"><div><small>Último simulado desde 02/01</small><strong>'+(last?raw(last)+'/50':'—')+'</strong><small>'+(last?safe(last)+' acertos seguros':'Ainda sem resultado')+'</small></div><div><small>Meta até '+fmt(next[0])+'</small><strong>'+next[1]+'/50</strong><small>'+(last?Math.max(0,next[1]-raw(last))+' acertos a recuperar':'Faça o primeiro simulado')+'</small></div><div><small>Nota ponderada</small><strong>'+(last?top5Fmt(last.score):'—')+'</strong><small>Meta independente 9,30–9,50 / 10</small></div></div><div class="final-goal-weeks">'+retaMilestones.map(([date,goal])=>{const hit=results.some(v=>v.date<=date&&raw(v)>=goal);return '<div class="final-goal-week '+(date===next[0]?'current':'')+'"><small>'+fmt(date)+'</small><strong>'+goal+'/50</strong><span>'+ (hit?'Atingida':date<today()?'Prazo passou':'Meta')+'</span></div>'}).join('')+'</div><button onclick="go(\'Desempenho\')">Ver diagnóstico e histórico completo</button></section>';
+}
+function retaUnitRow(u,allow){
+ const done=baseCovered(u),id=esc(u.topic),sec=esc(u.legSection||'');
+ return '<div class="item line between"><div><strong>'+esc(u.name)+'</strong><br><small>'+(done?'Contato confirmado':'Pendente · confirme só após recuperar a regra sem consulta')+'</small></div>'+(!done&&allow?'<button data-id="'+id+'" data-section="'+sec+'" onclick="retaMark(this.dataset.id,this.dataset.section)">Confirmar estudo</button>':done?'<span class="studio-good">Estudado</span>':'')+'</div>';
+}
+function retaBlockCard(b,i,d=today(),compact=false){
+ const units=retaUnits(b.ids),covered=units.filter(baseCovered).length,isNow=d===today(),allow=d<=today()&&retaActive(),stats=isNow?{done:[...retaPracticeStats(d).values()].filter(a=>b.ids.includes(a.topic)).length,target:i===0?Math.min(retaTarget(d),Math.ceil(retaTarget(d)*.6/5)*5):Math.max(0,retaTarget(d)-Math.ceil(retaTarget(d)*.6/5)*5)}:null;
+ const items=b.ids.map(id=>{const t=topic(id);if(!t)return '';
+  const us=retaUnits([id]),isLeg=!!legSections[id],pool=strategyPool(id).length;
+  return '<div class="item"><div class="line between"><div><strong>'+esc(t.name)+'</strong><br><small>'+pool+' questões disponíveis · '+us.filter(baseCovered).length+'/'+us.length+' itens confirmados</small></div><button data-id="'+esc(id)+'" onclick="retaOpen(this.dataset.id)">Abrir roteiro</button></div>'+(isLeg?'<details><summary>Subtópicos da lei ('+us.length+')</summary>'+us.map(u=>retaUnitRow(u,allow)).join('')+'</details>':!baseCovered(us[0])&&allow?'<button data-id="'+esc(id)+'" onclick="retaMark(this.dataset.id)">Confirmei o estudo deste assunto</button>':'')+'</div>';
+ }).join('');
+ return '<section class="card studio-panel"><div class="studio-section-head"><div><small>Bloco '+(i+1)+' · '+esc(dominioLabels[b.group]||'')+'</small><h2>'+esc(b.label)+'</h2></div><span class="tag">'+covered+'/'+units.length+'</span></div>'+(units.length?'<progress value="'+covered+'" max="'+units.length+'"></progress>':'<p>Selecionado por lacunas e desempenho quando chegar o dia.</p>')+(stats&&cap(d)&&!retaMockSlot(d)?'<p><small>'+stats.done+'/'+stats.target+' questões distintas deste bloco hoje.</small></p>':'')+(isNow&&b.ids.length?'<div class="line"><button class="primary" data-slot="'+i+'" onclick="retaTrain(Number(this.dataset.slot))">Praticar bloco · até 15 questões</button></div>':'')+(compact?'<details><summary>Assuntos e confirmação de estudo</summary>'+items+'</details>':items)+'</section>';
+}
+function retaSchedule(){
+ return '<section class="card studio-panel"><h2>Cronograma · 02 a 23/01</h2><p>02–10: primeira passagem pelos 74 tópicos cadastrados (duas frentes temáticas por dia, incluindo vários assuntos relacionados). 11–17: lacunas e consolidação. 18–22: erros, retenção e simulados. 23: revisão leve.</p>'+Array.from({length:22},(_,i)=>{const d=add(retaStartDate,i),bs=retaBlocks(d),u=retaUnits(bs.flatMap(b=>b.ids)),done=u.filter(baseCovered).length;
+  return '<div class="item line between"><div><strong>'+fmt(d)+' · '+retaPhase(d)+'</strong><br><small>'+esc(bs.map(b=>b.label).join(' / '))+(retaMockSlot(d)?' · simulado completo':'')+'</small></div><div class="line">'+(u.length?'<span class="tag">'+done+'/'+u.length+'</span>':'')+'<button data-date="'+d+'" onclick="retaOpenDate(this.dataset.date)">Ver dia</button></div></div>';
+ }).join('')+'</section>';
+}
+function retaOpenDate(d){if(!retaActive(d))return;selected=d;month=d.slice(0,7);go('Calendário')}
+function retaDayPanel(d){
+ const bs=retaBlocks(d);
+ return '<section class="card studio-panel"><h2>'+retaPhase(d)+' · '+fmt(d)+'</h2><p>'+(d===retaEndDate?'Só revisão leve e descanso.':retaMockSlot(d)?'Simulado completo é a prioridade. Faça uma passagem breve pelos blocos se couber no tempo.':'P1 → questões → correção → recuperar sem consulta. Confirme o estudo por assunto; não equivale a domínio.')+'</p>'+(retaMockSlot(d)?'<button onclick="go(\'Simulados\')">Simulado do dia</button>':'')+'</section>'+bs.map((b,i)=>retaBlockCard(b,i,d,true)).join('');
+}
+function retaHome(){
+ const actual=today(),preview=retaPreview(),d=preview?retaStartDate:actual,rank=strategyRanking(),blocks=retaBlocks(d,rank),all=baseUnits().filter(u=>strategyTopicOK(u.topic)),checked=all.filter(baseCovered).length,prevIds=retaFirst.slice(0,Math.max(0,Math.min(retaIndex(d),retaFirst.length))).flatMap(x=>x.flatMap(b=>b[1].map(n=>'furb-'+n))),miss=retaUnits(prevIds).filter(u=>!baseCovered(u)).length;
+ const practice=preview?new Map():retaPracticeStats(d),target=retaTarget(d),review=preview?null:revisionDailyStatus(),left=24-Number(d.slice(-2)),sim=retaMockSlot(d),entry=sim&&retaMockEntry(d),simDone=entry&&examProgress(entry[0]).finished;
+ const title=preview?'Amanhã começa a reta final':sim&&!simDone?'Simulado completo de hoje':d===retaEndDate?'Última revisão, sem maratona':cap(d)?'Comece pelo bloco de Específicos':'Dia sem meta obrigatória';
+ return '<div class="studio-home"><div class="studio-page-head"><div><div class="studio-heading-date">'+fmt(d)+' · '+left+' dias até a prova</div><h1>Reta final FURB</h1><p>'+retaPhase(d)+' · prova dia 24/01</p></div>'+(!preview?'<label class="studio-time-control">Tempo disponível<select onchange="setDailyTime(this.value)">'+[...new Set([0,30,60,120,180,210,240,300,360,cap(d)])].sort((a,b)=>a-b).map(v=>'<option value="'+v+'" '+(v===cap(d)?'selected':'')+'>'+studioMinutes(v)+'</option>').join('')+'</select></label>':'')+'</div><section class="studio-hero"><div class="studio-hero-content"><h2>'+title+'</h2><p>'+(preview?'22 dias de preparação · seu progresso anterior permanece intacto.':sim?'50 questões em condições de prova · correção de erros e chutes.':target?'Meta de '+target+' questões distintas + até 10 de revisão. Ajuste o tempo quando precisar.':'Sem cobrança de questões. Retome quando puder.')+'</p><div class="studio-hero-actions">'+(preview?'<button class="primary" onclick="retaOpenDate(\'2027-01-02\')">Ver plano de amanhã</button>':sim&&!simDone?'<button class="primary" onclick="retaMockOpen()">Abrir simulado</button>':target?'<button class="primary" onclick="retaTrain(0)">Começar bloco 1</button>':'')+(!preview&&studioLastQuiz()&&!studioIsExpired(studioLastQuiz())?'<button onclick="studioResumeQuiz()">Retomar lista anterior</button>':'')+'</div></div><div class="studio-ring-wrap"><div class="studio-ring" style="--completion:'+(target?Math.min(100,Math.round(practice.size/target*100)):0)+'%"><div><strong>'+practice.size+'/'+target+'</strong><small>questões</small></div></div><div><strong>'+checked+'/'+all.length+' itens estudados</strong><small>Contato confirmado, não domínio</small></div></div></section>'+(!preview&&miss?'<section class="card studio-panel"><div class="line between"><strong>'+miss+' itens anteriores ainda sem contato confirmado</strong><button onclick="go(\'Cobertura\')">Conferir lacunas</button></div><small>Não acumule metas diárias. Retome os mais importantes nos blocos de consolidação a partir de 11/01.</small></section>':'')+'<div class="studio-two">'+blocks.map((b,i)=>retaBlockCard(b,i,d)).join('')+'</div>'+(!preview?'<div class="studio-two">'+reviewDailyCard(review,true)+retentionPanel()+'</div>':'')+retaMilestonePanel()+retaMockPanel()+'<details class="card studio-panel"><summary><strong>Ver todos os dias do cronograma</strong></summary>'+retaSchedule()+'</details><div class="line"><button onclick="go(\'Ciclos\')">Ciclo e registro de estudo</button><button onclick="go(\'Edital\')">Edital</button><button onclick="go(\'Caderno de erros\')">Caderno de erros</button></div>'+(!privateBankCount?'<section class="studio-bank-notice"><div><strong>Banco privado não carregado neste dispositivo</strong><small>Importe seu JSON original para ampliar as questões. Seu histórico continua salvo.</small></div><button onclick="go(\'Cobertura\')">Conferir banco</button></section>':'')+'</div>';
+}
+function retaInstall(){
+ const oldStudyToday=studyToday,oldTop5Sim=top5SimPanel,oldHome=strategyHome,oldTargets=top5DailyTargets,oldNext=strategyNext,oldPlanList=planList,oldReplan=replan,oldSim=baseQuizPanel,oldCoach=coachPanel,oldSchedule=splitSchedulePanel,oldReviewLimit=reviewLimit,oldTime=setDailyTime,oldTitle=revisionGroupTitle,oldEnd=revisionEnd,oldQuiz=quizPanel,oldBlocks=quizDailyBlocks;
+ finalGoal.milestones=[['2027-01-07',7],['2027-01-14',8],['2027-01-21',8.8],['2027-01-23',9.3]];
+ strategyHome=()=>retaActive()||retaPreview()?retaHome():oldHome();
+ top5DailyTargets=()=>retaActive()?retaDailyGoals():oldTargets();
+ strategyNext=(group=null,goals=top5DailyTargets(),ranking=strategyRanking())=>{
+  if(retaActive()){const ids=new Set(retaBlocks(today(),ranking).filter(b=>!group||b.group===group).flatMap(b=>b.ids));const match=ranking.filter(r=>ids.has(r.id)&&r.pool.length&&!r.finishedToday);if(match.length)return match[0]}
+  return oldNext(group,goals,ranking);
+ };
+ planList=d=>retaActive(d)?retaDayPanel(d):oldPlanList(d);
+ studyToday=(d=today())=>retaActive(d)?'':oldStudyToday(d);
+ top5SimPanel=()=>retaActive()||retaPreview()?top5HistoryPanel():oldTop5Sim();
+ // Keep the previous cycle and every old list/draft in storage; this cycle is derived independently.
+ replan=(silent=false)=>{if(!retaActive()&&!retaPreview())return oldReplan(silent);update();if(!silent)alert('Cronograma de janeiro atualizado pelo seu tempo e desempenho. Os registros anteriores continuam salvos.')};
+ setDailyTime=v=>{if(retaActive()&&[0,30,60,120,180,210,240,300,360].includes(Number(v))){s.days[today()]={...s.days[today()],limit:Number(v)};update();return}return oldTime(v)};
+ reviewLimit=()=>retaActive()?10:oldReviewLimit();
+ baseQuizPanel=(full=false)=>retaActive()||retaPreview()?retaMockPanel()+'<details class="card"><summary>Testes de retenção, provas anteriores e histórico original</summary>'+oldSim(full)+'</details>':oldSim(full);
+ coachPanel=()=>retaActive()||retaPreview()?retaMilestonePanel()+oldCoach():oldCoach();
+ splitSchedulePanel=()=>retaActive()||retaPreview()?retaSchedule():oldSchedule();
+ revisionGroupTitle=g=>typeof g==='string'&&g.startsWith('top5-reta-')?'Reta final · bloco '+(Number(g.at(-1))+1):oldTitle(g);
+ revisionEnd=(token,scope,latest)=>{const body=oldEnd(token,scope,latest),b=s.revisionBatches?.[token]?.reta;
+  return b?body+'<section class="card"><h2>'+esc(b.label)+'</h2><p>Confira o que consegue explicar sem consulta e confirme os assuntos no plano.</p><button class="primary" onclick="go(\'Início\')">Voltar ao plano</button>'+(b.date===today()?'<button data-slot="'+b.slot+'" onclick="retaTrain(Number(this.dataset.slot))">Mais questões deste bloco</button>':'')+'</section>':body};
+
+ // Daily catalog follows the sprint. Retain a legacy list if there is an existing active draft.
+ quizDailyBlocks=(d=today())=>{
+  if(!retaActive(d))return oldBlocks(d);
+  if(d!==today())return [];
+  const drafts=Object.entries(s.quizDrafts||{}).filter(([k,a])=>(k==='dia'||k.startsWith('bloco:'))&&a.date===d&&a.current);
+  const old=drafts.length?oldBlocks(d):[],legacy=old.filter(b=>studioDraftFor('bloco:'+b.id)?.date===d&&studioDraftFor('bloco:'+b.id)?.current);
+  const existing=studioDraftFor('dia');if(existing?.date===d&&existing.current&&old.some(b=>b.questionIds.includes(existing.current))&&!s.retaQuestionLists?.[d])return old;
+  const blocks=appReady&&page==='Questões'&&(quizTopic==='dia'||quizTopic.startsWith('bloco:reta-'))?retaLock(d):retaBlocks(d),target=retaTargets(d,blocks),saved=s.retaQuestionLists?.[d]||{},result=[];
+  for(let i=0;i<blocks.length;i++){
+   const b=blocks[i],id='reta-'+d+'-'+i,keep=Array.isArray(saved[i])?saved[i]:null;
+   const budget=Math.max(5,Math.min(30,target[i].target)),cacheKey=[d,i,b.ids.join(','),budget,allBase().length].join(':');
+   let questionIds=keep||retaCatalogCache.get(cacheKey);if(!questionIds){questionIds=retaQuestions(b.ids,budget).map(q=>q.id);retaCatalogCache.set(cacheKey,questionIds)}
+   if(questionIds.length){
+    result.push({id,topic:b.ids[0],label:b.label,date:d,questionIds,minutes:0});
+    // Record the list only after the private bank has had a chance to load.
+    if(!keep&&appReady&&page==='Questões'&&(quizTopic==='dia'||quizTopic==='bloco:'+id)){
+     s.retaQuestionLists??={};s.retaQuestionLists[d]??={};s.retaQuestionLists[d][i]=questionIds;save();
+    }
+   }
+  }
+  return result.concat(legacy);
+ };
+ quizPanel=()=>{const body=oldQuiz();return retaActive()&&!quizTopic.startsWith('personal:')?'<section class="card studio-panel"><div class="line between"><strong>Treino da reta final · '+fmt(today())+'</strong><button onclick="go(\'Início\')">Plano de hoje</button></div><div class="line"><button data-slot="0" onclick="retaTrain(0)">Bloco 1 · Específicos</button><button data-slot="1" onclick="retaTrain(1)">Bloco 2 · segunda frente</button></div></section>'+body:body};
 }
